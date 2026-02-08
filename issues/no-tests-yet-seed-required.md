@@ -50,3 +50,5 @@ There is no way to answer questions, no timer, no submission, and no review of c
 - Test detail (placeholder): `app/tests/[testId]/page.tsx`
 - Firestore: `getTestDoc`, questions collection; types in `types/test.ts`
 - Seed data: `scripts/seed-tests.ts`, `data/questions.ts`
+
+<!-- issue: https://github.com/ilakkmanoharan/verified-next/issues/4 -->
