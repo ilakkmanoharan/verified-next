@@ -155,7 +155,7 @@ export async function getProblemDoc(problemId: string): Promise<CodingProblem | 
 
 export async function getProblemBySlug(slug: string): Promise<(CodingProblem & { id: string }) | null> {
   const ref = collection(db, "problems");
-  const q = query(where("slug", "==", slug));
+  const q = query(ref, where("slug", "==", slug));
   const snap = await getDocs(q);
   if (snap.empty) return null;
   const d = snap.docs[0];
@@ -199,6 +199,7 @@ export async function getSubmissionsForProblem(
 ): Promise<(Submission & { id: string })[]> {
   const ref = collection(db, "submissions");
   const q = query(
+    ref,
     where("userId", "==", userId),
     where("problemId", "==", problemId),
     orderBy("submittedAt", "desc"),
