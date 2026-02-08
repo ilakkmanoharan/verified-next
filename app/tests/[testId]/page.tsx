@@ -3,7 +3,8 @@
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { getTestDoc, getQuestionDoc } from "@/lib/firebase/firestore";
+import { getTestDoc, getQuestionDoc, createTestAttempt } from "@/lib/firebase/firestore";
+import { useAuth } from "@/contexts/AuthContext";
 import type { Test, Question } from "@/types/test";
 
 function levelLabel(level: string): string {
@@ -20,6 +21,7 @@ interface UserAnswer {
 export default function TestDetailPage() {
   const params = useParams();
   const testId = typeof params.testId === "string" ? params.testId : "";
+  const { user } = useAuth();
 
   const [test, setTest] = useState<(Test & { id: string }) | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -31,6 +33,7 @@ export default function TestDetailPage() {
   const [userAnswers, setUserAnswers] = useState<Map<number, number>>(new Map());
   const [startTime] = useState<number>(Date.now());
   const [elapsedTime, setElapsedTime] = useState(0);
+  const [saving, setSaving] = useState(false);
 
   // Load test and questions
   useEffect(() => {
@@ -124,9 +127,30 @@ export default function TestDetailPage() {
     }
   };
 
-  const submitTest = () => {
+  const submitTest = async () => {
     if (testState !== "taking") return;
     setTestState("submitted");
+
+    // Save test attempt to Firestore if user is logged in
+    if (user && test) {
+      setSaving(true);
+      try {
+        const score = calculateScore();
+        const passed = (score.correct / score.total) >= 0.6; // 60% pass threshold
+        await createTestAttempt(user.uid, {
+          testId: test.id,
+          testTitle: test.title,
+          score: score.correct,
+          total: score.total,
+          passed,
+        });
+      } catch (error) {
+        console.error("Failed to save test attempt:", error);
+        // Don't block the UI on error - user can still see results
+      } finally {
+        setSaving(false);
+      }
+    }
   };
 
   const calculateScore = () => {

@@ -1,13 +1,78 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { getTestAttemptsForUser } from "@/lib/firebase/firestore";
+import type { TestAttempt } from "@/types/test";
 
 const FOCUS_AREAS = [
   { id: "java", label: "Java", slug: "java" },
   { id: "python", label: "Python", slug: "python" },
 ];
 
+function formatDate(timestamp: unknown): string {
+  if (!timestamp) return "Unknown";
+
+  // Handle Firestore Timestamp
+  let date: Date;
+  if (timestamp && typeof timestamp === "object" && "toDate" in timestamp) {
+    date = (timestamp as { toDate: () => Date }).toDate();
+  } else if (timestamp instanceof Date) {
+    date = timestamp;
+  } else {
+    return "Unknown";
+  }
+
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffHours = Math.floor(diffMs / 3600000);
+  const diffDays = Math.floor(diffMs / 86400000);
+
+  if (diffMins < 1) return "Just now";
+  if (diffMins < 60) return `${diffMins} minute${diffMins !== 1 ? "s" : ""} ago`;
+  if (diffHours < 24) return `${diffHours} hour${diffHours !== 1 ? "s" : ""} ago`;
+  if (diffDays < 7) return `${diffDays} day${diffDays !== 1 ? "s" : ""} ago`;
+
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
 export function HomeTabContent() {
+  const { user } = useAuth();
+  const [attempts, setAttempts] = useState<(TestAttempt & { id: string })[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadAttempts() {
+      try {
+        const userAttempts = await getTestAttemptsForUser(user.uid);
+        if (!cancelled) {
+          setAttempts(userAttempts);
+        }
+      } catch (error) {
+        console.error("Failed to load test attempts:", error);
+        if (!cancelled) {
+          setAttempts([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadAttempts();
+    return () => { cancelled = true; };
+  }, [user]);
+
   return (
     <div className="space-y-6">
       {/* Tests taken */}
@@ -16,12 +81,64 @@ export function HomeTabContent() {
         <p className="mt-2 text-sm text-zinc-400">
           Your assessment history and scores will appear here.
         </p>
-        <div className="mt-4 rounded-lg border border-dashed border-zinc-700 bg-zinc-800/30 p-6 text-center">
-          <p className="text-sm text-zinc-500">No tests taken yet</p>
-          <p className="mt-1 text-xs text-zinc-600">
-            Take a test from the focus areas below or the Tests tab.
-          </p>
-        </div>
+
+        {loading ? (
+          <div className="mt-4 flex justify-center py-8">
+            <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
+          </div>
+        ) : attempts.length === 0 ? (
+          <div className="mt-4 rounded-lg border border-dashed border-zinc-700 bg-zinc-800/30 p-6 text-center">
+            <p className="text-sm text-zinc-500">No tests taken yet</p>
+            <p className="mt-1 text-xs text-zinc-600">
+              Take a test from the focus areas below or the Tests tab.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {attempts.map((attempt) => {
+              const percentage = Math.round((attempt.score / attempt.total) * 100);
+              const isPassed = attempt.passed !== null ? attempt.passed : percentage >= 60;
+
+              return (
+                <Link
+                  key={attempt.id}
+                  href={`/tests/${attempt.testId}`}
+                  className="block rounded-lg border border-zinc-700 bg-zinc-800/50 p-4 transition-colors hover:border-zinc-600 hover:bg-zinc-800"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-medium text-white truncate">
+                        {attempt.testTitle}
+                      </h3>
+                      <p className="mt-1 text-sm text-zinc-400">
+                        {formatDate(attempt.createdAt)}
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-end gap-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-lg font-semibold text-white">
+                          {percentage}%
+                        </span>
+                        {isPassed ? (
+                          <span className="rounded-full bg-green-500/10 px-2 py-0.5 text-xs font-medium text-green-400">
+                            Passed
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-zinc-700 px-2 py-0.5 text-xs font-medium text-zinc-400">
+                            {percentage}%
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs text-zinc-500">
+                        {attempt.score} / {attempt.total} correct
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Recommended tests */}

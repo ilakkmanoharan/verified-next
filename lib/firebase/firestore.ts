@@ -16,7 +16,7 @@ import {
 import { db } from "./app";
 import type { UserRecord, UserRecordInput } from "@/types/user";
 import type { Profile, ProfileInput } from "@/types/profile";
-import type { Test, Question } from "@/types/test";
+import type { Test, Question, TestAttempt } from "@/types/test";
 import type { CodingProblem, Submission } from "@/types/problem";
 
 export function getUserRef(uid: string): DocumentReference {
@@ -129,7 +129,7 @@ const LEVEL_ORDER: string[] = ["basic", "medium", "hard", "very_hard", "expert"]
 
 export async function getTestsByFocus(focusArea: string): Promise<(Test & { id: string })[]> {
   const ref = collection(db, "tests");
-  const q = query(where("focusArea", "==", focusArea));
+  const q = query(ref, where("focusArea", "==", focusArea));
   const snap = await getDocs(q);
   const tests = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Test & { id: string }));
   tests.sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
@@ -155,7 +155,7 @@ export async function getProblemDoc(problemId: string): Promise<CodingProblem | 
 
 export async function getProblemBySlug(slug: string): Promise<(CodingProblem & { id: string }) | null> {
   const ref = collection(db, "problems");
-  const q = query(where("slug", "==", slug));
+  const q = query(ref, where("slug", "==", slug));
   const snap = await getDocs(q);
   if (snap.empty) return null;
   const d = snap.docs[0];
@@ -199,6 +199,7 @@ export async function getSubmissionsForProblem(
 ): Promise<(Submission & { id: string })[]> {
   const ref = collection(db, "submissions");
   const q = query(
+    ref,
     where("userId", "==", userId),
     where("problemId", "==", problemId),
     orderBy("submittedAt", "desc"),
@@ -206,4 +207,43 @@ export async function getSubmissionsForProblem(
   );
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Submission & { id: string }));
+}
+
+// ----- Test Attempts (completed tests with scores) -----
+
+export async function createTestAttempt(
+  userId: string,
+  data: {
+    testId: string;
+    testTitle: string;
+    score: number;
+    total: number;
+    passed?: boolean;
+  }
+): Promise<string> {
+  const ref = collection(db, "testAttempts");
+  const docRef = await addDoc(ref, {
+    userId,
+    testId: data.testId,
+    testTitle: data.testTitle,
+    score: data.score,
+    total: data.total,
+    passed: data.passed ?? null,
+    createdAt: serverTimestamp(),
+  });
+  return docRef.id;
+}
+
+export async function getTestAttemptsForUser(
+  userId: string
+): Promise<(TestAttempt & { id: string })[]> {
+  const ref = collection(db, "testAttempts");
+  const q = query(
+    ref,
+    where("userId", "==", userId),
+    orderBy("createdAt", "desc"),
+    limit(50)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() } as TestAttempt & { id: string }));
 }

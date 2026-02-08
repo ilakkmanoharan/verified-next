@@ -34,3 +34,18 @@ export interface Test {
   createdAt?: unknown;
   updatedAt?: unknown;
 }
+
+/**
+ * Test attempt / completion record.
+ * Stored in `testAttempts` collection; one document per test submission.
+ */
+export interface TestAttempt {
+  id?: string;
+  userId: string;
+  testId: string;
+  testTitle: string;
+  score: number;
+  total: number;
+  passed?: boolean;
+  createdAt?: unknown;
+}
