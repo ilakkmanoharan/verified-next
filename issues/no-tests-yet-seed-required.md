@@ -50,3 +50,5 @@ After seeding, refresh the Tests tab to see the tests.
 - Seed script: `scripts/seed-tests.ts`
 - Tests data: `data/questions.ts`
 - Firestore collections: `questions`, `tests`
+
+<!-- issue: https://github.com/ilakkmanoharan/verified-next/issues/1 -->
