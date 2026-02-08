@@ -39,28 +39,57 @@ function formatDate(timestamp: unknown): string {
 }
 
 export function HomeTabContent() {
-  const { user } = useAuth();
+  const { user, loading: authLoading, isAuthenticated } = useAuth();
   const [attempts, setAttempts] = useState<(TestAttempt & { id: string })[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user) {
+    // ✅ Guard 1: Wait for auth to resolve
+    if (authLoading) {
+      return; // Don't query while auth is still loading
+    }
+
+    // ✅ Guard 2: Check if user is authenticated
+    if (!isAuthenticated || !user) {
       setLoading(false);
+      setAttempts([]);
       return;
     }
 
+    // ✅ Capture userId as immutable value (fixes TypeScript null check)
+    const userId = user.uid;
     let cancelled = false;
-    const userId = user.uid; // Capture user.uid to avoid null reference in closure
 
     async function loadAttempts() {
       try {
+        setLoading(true);
+        setError(null);
+
+        // ✅ Safe: Auth is fully resolved, userId is guaranteed valid
+        // This will only execute when:
+        // 1. authLoading = false (Firebase auth has initialized)
+        // 2. isAuthenticated = true (user is logged in)
+        // 3. user.uid is captured (TypeScript satisfied)
         const userAttempts = await getTestAttemptsForUser(userId);
+
         if (!cancelled) {
           setAttempts(userAttempts);
         }
-      } catch (error) {
-        console.error("Failed to load test attempts:", error);
+      } catch (err) {
+        console.error("Failed to load test attempts:", err);
+
         if (!cancelled) {
+          // Provide user-friendly error message
+          const errorMessage = err instanceof Error ? err.message : "Failed to load test attempts";
+
+          // Check for specific Firebase permission errors
+          if (errorMessage.includes("permission") || errorMessage.includes("insufficient")) {
+            setError("Permission denied. Please make sure you're logged in and Firestore rules are deployed.");
+          } else {
+            setError(errorMessage);
+          }
+
           setAttempts([]);
         }
       } finally {
@@ -71,8 +100,49 @@ export function HomeTabContent() {
     }
 
     loadAttempts();
-    return () => { cancelled = true; };
-  }, [user]);
+
+    // ✅ Cleanup: Prevent state updates after unmount
+    return () => {
+      cancelled = true;
+    };
+  }, [user, authLoading, isAuthenticated]); // ✅ Depend on all auth-related states
+
+  // ✅ Loading state: Auth is still resolving
+  if (authLoading) {
+    return (
+      <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
+        <h2 className="text-lg font-semibold text-white">Tests taken</h2>
+        <p className="mt-2 text-sm text-zinc-400">
+          Your assessment history and scores will appear here.
+        </p>
+        <div className="mt-4 flex items-center justify-center py-8">
+          <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
+          <span className="ml-3 text-sm text-zinc-400">Checking authentication...</span>
+        </div>
+      </section>
+    );
+  }
+
+  // ✅ Not authenticated: Show login prompt
+  if (!isAuthenticated || !user) {
+    return (
+      <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
+        <h2 className="text-lg font-semibold text-white">Tests taken</h2>
+        <p className="mt-2 text-sm text-zinc-400">
+          Your assessment history and scores will appear here.
+        </p>
+        <div className="mt-4 rounded-lg border border-zinc-700 bg-zinc-800/50 p-6 text-center">
+          <p className="text-sm text-zinc-400">Please log in to view your test attempts.</p>
+          <Link
+            href="/login"
+            className="mt-4 inline-block rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            Log in
+          </Link>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -86,6 +156,16 @@ export function HomeTabContent() {
         {loading ? (
           <div className="mt-4 flex justify-center py-8">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
+          </div>
+        ) : error ? (
+          <div className="mt-4 rounded-lg border border-red-700 bg-red-900/20 p-6 text-center">
+            <p className="text-sm text-red-400">{error}</p>
+            <button
+              onClick={() => window.location.reload()}
+              className="mt-4 text-sm text-blue-400 hover:underline"
+            >
+              Retry
+            </button>
           </div>
         ) : attempts.length === 0 ? (
           <div className="mt-4 rounded-lg border border-dashed border-zinc-700 bg-zinc-800/30 p-6 text-center">

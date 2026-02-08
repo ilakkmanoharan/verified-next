@@ -27,6 +27,8 @@ import {
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
+  /** Computed: true when user is authenticated and auth has finished loading */
+  isAuthenticated: boolean;
   /** Set when Firestore rules are missing or deny access; user can still be signed in */
   firestoreError: Error | null;
   signUp: (
@@ -131,6 +133,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       user,
       loading,
+      isAuthenticated: !!user && !loading,
       firestoreError,
       signUp,
       signIn,
