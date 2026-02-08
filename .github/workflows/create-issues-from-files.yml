@@ -1,0 +1,66 @@
+# When you push .md files under issues/, this workflow creates GitHub issues from them
+# and appends the issue URL to each file so they are not turned into duplicates.
+name: Create issues from issues/*.md
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "issues/*.md"
+
+jobs:
+  create-issues:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create issues from unlinked .md files
+        id: create
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const pathModule = require('path');
+            const issuesDir = 'issues';
+            const files = fs.readdirSync(issuesDir)
+              .filter(n => n.endsWith('.md'))
+              .map(n => pathModule.join(issuesDir, n));
+            const unlinked = files.filter(f => {
+              if (pathModule.basename(f) === 'README.md') return false;
+              const content = fs.readFileSync(f, 'utf8');
+              return !content.includes('<!-- issue:');
+            });
+            const updated = [];
+            for (const filePath of unlinked) {
+              let content = fs.readFileSync(filePath, 'utf8');
+              const match = content.match(/^#\s*(.+?)(?:\n|$)/);
+              const title = match ? match[1].trim() : filePath.replace(/^issues\//, '').replace(/\.md$/, '').replace(/-/g, ' ');
+              const body = content.replace(/^#\s*.+?\n*/, '').trim();
+              const { data } = await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body
+              });
+              content = content.trimEnd() + '\n\n<!-- issue: ' + data.html_url + ' -->\n';
+              fs.writeFileSync(filePath, content);
+              updated.push(filePath);
+            }
+            core.setOutput('updated', updated.join(' '));
+            core.setOutput('count', String(updated.length));
+
+      - name: Commit and push updated files
+        if: steps.create.outputs.count != '0'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for f in ${{ steps.create.outputs.updated }}; do git add "$f"; done
+          git commit -m "chore: link issues to issue files [skip ci]"
+          git push
