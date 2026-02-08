@@ -7,7 +7,6 @@ export { IconPlay } from "./IconPlay";
 export { IconRefresh } from "./IconRefresh";
 export { IconDocument } from "./IconDocument";
 export { IconFolder } from "./IconFolder";
-export { IconSettings } from "./IconSettings";
 export { IconSearch } from "./IconSearch";
 export { IconPlus } from "./IconPlus";
 export { IconMinus } from "./IconMinus";
