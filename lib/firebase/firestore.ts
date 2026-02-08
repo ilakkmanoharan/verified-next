@@ -129,7 +129,7 @@ const LEVEL_ORDER: string[] = ["basic", "medium", "hard", "very_hard", "expert"]
 
 export async function getTestsByFocus(focusArea: string): Promise<(Test & { id: string })[]> {
   const ref = collection(db, "tests");
-  const q = query(where("focusArea", "==", focusArea));
+  const q = query(ref, where("focusArea", "==", focusArea));
   const snap = await getDocs(q);
   const tests = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Test & { id: string }));
   tests.sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
