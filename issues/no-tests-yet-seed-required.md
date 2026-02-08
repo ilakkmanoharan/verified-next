@@ -1,54 +1,52 @@
-# No tests yet — seed script required
+# Implement Take-test flow (questions, timer, submit, review)
 
 ## Summary
 
-The Tests tab shows **"No tests yet"** and instructs users to run a seed script to add Java and Python tests. This describes the issue, how to reproduce it, and the fix.
+The test detail page at `/tests/[testId]` (e.g. "Java basic – Test 1") currently shows a placeholder: **"Take-test flow (questions, timer, submit, review) is coming next."** Users cannot take the test. This issue tracks implementing the full take-test experience: display questions, optional timer, submit answers, and review results.
 
 ## Problem
 
-When a user opens the Tests section (dashboard → Tests, or `/tests`), the UI displays:
+When a user clicks a test from the tests list (e.g. at `/tests`), they land on `/tests/[testId]`. The page shows:
 
-- **Message:** "No tests yet"
-- **Instruction:** "Run the seed script to add Java and Python tests: `npm run seed:tests`"
-- **Action:** A "Back to home" button
+- Test title and metadata (e.g. "5 questions · Basic · Java").
+- A placeholder message: "Take-test flow (questions, timer, submit, review) is coming next."
+- A "Back to tests" link.
 
-No tests are listed until the seed script has been run and Firestore has been populated.
+There is no way to answer questions, no timer, no submission, and no review of correct/incorrect answers.
 
 ## How to reproduce
 
-1. Use a fresh project or a Firestore database with no `questions` or `tests` documents.
-2. Log in and go to the dashboard.
-3. Open the **Tests** tab (or navigate to `/tests`).
-4. Observe the "No tests yet" state with the seed command and "Back to home" button.
+1. Ensure tests exist (run `npm run seed:tests` if needed).
+2. Log in and go to `/tests`.
+3. Click any test (e.g. "Java basic – Test 1").
+4. Observe the placeholder and the absence of questions or submit flow.
 
 ## Expected behavior
 
-- Either tests are shown (after seeding), or the same empty state is shown with clear setup instructions.
-- After running `npm run seed:tests`, the Tests tab should list Java and Python tests.
+- **Questions:** Load the test’s questions from Firestore (using `questionIds` on the test doc and the `questions` collection). Display one question at a time or a list with one active; show question text, multiple-choice options, and allow selecting an answer.
+- **Timer (optional):** Optionally show a countdown or elapsed time for the test.
+- **Submit:** A "Submit" or "Finish" action that finalizes the user’s answers and computes a score (e.g. correct / total).
+- **Review:** After submit, show which answers were correct/incorrect, correct answers where relevant, and a summary score. Optionally persist the attempt (e.g. in Firestore or local state) for "Tests taken" on the dashboard.
 
-## Solution / Setup step
+## Scope / deliverables
 
-Run the seed script so Firestore has test data:
+- Implement the take-test UI on `/tests/[testId]`: fetch test + questions, render questions and choices, capture selections, submit, and show review.
+- Use existing Firestore helpers (`getTestDoc`, `getQuestionDoc` or batch fetch by `questionIds`); extend or add types in `types/test.ts` as needed.
+- Optional: timer component; optional: save attempt to Firestore (e.g. `test_attempts` or user subcollection).
 
-```bash
-npm run seed:tests
-```
+## Technical notes
 
-**Prerequisites:**
-
-- Firebase service account key at `private/service-account-key.json` (or set `GOOGLE_APPLICATION_CREDENTIALS` / `FIREBASE_SERVICE_ACCOUNT_PATH`).
-- Firestore rules deployed so the app can read `questions` and `tests`.
-
-After seeding, refresh the Tests tab to see the tests.
+- Test document has `questionIds: string[]`; each question is in the `questions` collection.
+- Question shape: see `types/test.ts` (e.g. `Question` with `options`, `correctIndex` or similar).
+- Current page: `app/tests/[testId]/page.tsx` — replace or extend the placeholder block with the real flow.
 
 ## Labels (suggested)
 
-`documentation` `setup` `tests` `good first issue`
+`enhancement` `tests` `feature`
 
 ## Related
 
-- Seed script: `scripts/seed-tests.ts`
-- Tests data: `data/questions.ts`
-- Firestore collections: `questions`, `tests`
-
-<!-- issue: https://github.com/ilakkmanoharan/verified-next/issues/1 -->
+- Test list: `app/tests/page.tsx`
+- Test detail (placeholder): `app/tests/[testId]/page.tsx`
+- Firestore: `getTestDoc`, questions collection; types in `types/test.ts`
+- Seed data: `scripts/seed-tests.ts`, `data/questions.ts`
