@@ -50,10 +50,11 @@ export function HomeTabContent() {
     }
 
     let cancelled = false;
+    const userId = user.uid; // Capture user.uid to avoid null reference in closure
 
     async function loadAttempts() {
       try {
-        const userAttempts = await getTestAttemptsForUser(user.uid);
+        const userAttempts = await getTestAttemptsForUser(userId);
         if (!cancelled) {
           setAttempts(userAttempts);
         }
