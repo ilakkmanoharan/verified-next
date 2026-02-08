@@ -39,17 +39,23 @@ function formatDate(timestamp: unknown): string {
 }
 
 export function HomeTabContent() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [attempts, setAttempts] = useState<(TestAttempt & { id: string })[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    // Wait for Firebase Auth to fully resolve before reading Firestore.
+    // Without this gate, the fetch may race against token attachment and
+    // produce "Missing or insufficient permissions" on cold loads.
+    if (authLoading) return;
+
     if (!user) {
       setLoading(false);
       return;
     }
 
     const uid = user.uid; // capture while TypeScript narrowing is valid
+    setLoading(true);
     let cancelled = false;
 
     async function loadAttempts() {
@@ -72,7 +78,7 @@ export function HomeTabContent() {
 
     loadAttempts();
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, authLoading]);
 
   return (
     <div className="space-y-6">
