@@ -8,7 +8,10 @@ import { useAuth } from "@/contexts/AuthContext";
 import type { Test, Question } from "@/types/test";
 
 function levelLabel(level: string): string {
-  return level.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  return level
+    .split("_")
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
 }
 
 type TestState = "loading" | "taking" | "submitted";
