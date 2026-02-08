@@ -33,6 +33,10 @@ yarn-error.log*
 .env.test.local
 .env.production.local
 
+# Firebase service account (never commit)
+service-account-key.json
+*-service-account*.json
+
 # ide
 .idea
 .vscode

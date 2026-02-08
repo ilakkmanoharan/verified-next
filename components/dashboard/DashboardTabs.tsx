@@ -1,6 +1,6 @@
 "use client";
 
-export type DashboardTab = "overview" | "tests" | "projects";
+export type DashboardTab = "home" | "overview" | "tests" | "profile" | "projects";
 
 interface DashboardTabsProps {
   active: DashboardTab;
@@ -8,8 +8,10 @@ interface DashboardTabsProps {
 }
 
 const TABS: { id: DashboardTab; label: string }[] = [
+  { id: "home", label: "Home" },
   { id: "overview", label: "Overview" },
   { id: "tests", label: "Tests" },
+  { id: "profile", label: "Profile" },
   { id: "projects", label: "Projects" },
 ];
 

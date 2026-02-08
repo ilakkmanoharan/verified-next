@@ -92,7 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role: "candidate",
       });
       await createProfileRecord(cred.user.uid);
-      router.push("/profile");
+      router.push("/");
     },
     [router]
   );

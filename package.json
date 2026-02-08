@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "seed:tests": "tsx scripts/seed-tests.ts",
+    "seed:problems": "tsx scripts/seed-problems.ts"
   },
   "dependencies": {
     "firebase": "^11.0.2",
@@ -16,6 +18,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.9.0",
+    "firebase-admin": "^13.0.2",
+    "tsx": "^4.19.2",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "autoprefixer": "^10.4.20",

@@ -1,14 +1,23 @@
 import {
   doc,
   getDoc,
+  getDocs,
   setDoc,
+  addDoc,
   serverTimestamp,
+  collection,
+  query,
+  where,
+  orderBy,
+  limit,
   type DocumentReference,
   type Timestamp,
 } from "firebase/firestore";
 import { db } from "./app";
 import type { UserRecord, UserRecordInput } from "@/types/user";
 import type { Profile, ProfileInput } from "@/types/profile";
+import type { Test, Question } from "@/types/test";
+import type { CodingProblem, Submission } from "@/types/problem";
 
 export function getUserRef(uid: string): DocumentReference {
   return doc(db, "users", uid);
@@ -94,4 +103,107 @@ export async function setProfile(uid: string, data: ProfileInput): Promise<void>
   if (data.skills !== undefined) payload.skills = data.skills;
   if (Object.keys(links).length > 0) payload.links = links;
   await setDoc(ref, payload, { merge: true });
+}
+
+// ----- Tests & Questions -----
+
+export function getTestRef(testId: string): DocumentReference {
+  return doc(db, "tests", testId);
+}
+
+export function getQuestionRef(questionId: string): DocumentReference {
+  return doc(db, "questions", questionId);
+}
+
+export async function getTestDoc(testId: string): Promise<Test | null> {
+  const snap = await getDoc(getTestRef(testId));
+  return snap.exists() ? (snap.data() as Test) : null;
+}
+
+export async function getQuestionDoc(questionId: string): Promise<Question | null> {
+  const snap = await getDoc(getQuestionRef(questionId));
+  return snap.exists() ? (snap.data() as Question) : null;
+}
+
+const LEVEL_ORDER: string[] = ["basic", "medium", "hard", "very_hard", "expert"];
+
+export async function getTestsByFocus(focusArea: string): Promise<(Test & { id: string })[]> {
+  const ref = collection(db, "tests");
+  const q = query(where("focusArea", "==", focusArea));
+  const snap = await getDocs(q);
+  const tests = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Test & { id: string }));
+  tests.sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
+  return tests;
+}
+
+export async function getAllTests(): Promise<(Test & { id: string })[]> {
+  const ref = collection(db, "tests");
+  const snap = await getDocs(ref);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Test & { id: string }));
+}
+
+// ----- Coding problems (LeetCode-style) -----
+
+export function getProblemRef(problemId: string): DocumentReference {
+  return doc(db, "problems", problemId);
+}
+
+export async function getProblemDoc(problemId: string): Promise<CodingProblem | null> {
+  const snap = await getDoc(getProblemRef(problemId));
+  return snap.exists() ? (snap.data() as CodingProblem) : null;
+}
+
+export async function getProblemBySlug(slug: string): Promise<(CodingProblem & { id: string }) | null> {
+  const ref = collection(db, "problems");
+  const q = query(where("slug", "==", slug));
+  const snap = await getDocs(q);
+  if (snap.empty) return null;
+  const d = snap.docs[0];
+  return { id: d.id, ...d.data() } as CodingProblem & { id: string };
+}
+
+export async function getAllProblems(): Promise<(CodingProblem & { id: string })[]> {
+  const ref = collection(db, "problems");
+  const snap = await getDocs(ref);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() } as CodingProblem & { id: string }));
+}
+
+// ----- Submissions (code runs per user per problem) -----
+
+export async function createSubmission(
+  userId: string,
+  problemId: string,
+  code: string,
+  language: string,
+  status: Submission["status"],
+  runOutput?: string,
+  runError?: string
+): Promise<string> {
+  const ref = collection(db, "submissions");
+  const docRef = await addDoc(ref, {
+    userId,
+    problemId,
+    code,
+    language,
+    status,
+    runOutput: runOutput ?? null,
+    runError: runError ?? null,
+    submittedAt: serverTimestamp(),
+  });
+  return docRef.id;
+}
+
+export async function getSubmissionsForProblem(
+  userId: string,
+  problemId: string
+): Promise<(Submission & { id: string })[]> {
+  const ref = collection(db, "submissions");
+  const q = query(
+    where("userId", "==", userId),
+    where("problemId", "==", problemId),
+    orderBy("submittedAt", "desc"),
+    limit(20)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Submission & { id: string }));
 }
