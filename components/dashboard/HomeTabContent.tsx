@@ -49,11 +49,12 @@ export function HomeTabContent() {
       return;
     }
 
+    const uid = user.uid; // capture while TypeScript narrowing is valid
     let cancelled = false;
 
     async function loadAttempts() {
       try {
-        const userAttempts = await getTestAttemptsForUser(user.uid);
+        const userAttempts = await getTestAttemptsForUser(uid);
         if (!cancelled) {
           setAttempts(userAttempts);
         }
