@@ -10,6 +10,7 @@ import { OverviewContent } from "./OverviewContent";
 import { TestsTabContent } from "./TestsTabContent";
 import { ProfileTabContent } from "./ProfileTabContent";
 import { ProjectsTabContent } from "./ProjectsTabContent";
+import { ProblemsNewTabContent } from "./ProblemsNewTabContent";
 
 interface DashboardLayoutProps {
   user: User;
@@ -32,6 +33,7 @@ export function DashboardLayout({ user, profile, photoURL }: DashboardLayoutProp
             {activeTab === "tests" && <TestsTabContent />}
             {activeTab === "profile" && <ProfileTabContent />}
             {activeTab === "projects" && <ProjectsTabContent profile={profile} />}
+            {activeTab === "problems-new" && <ProblemsNewTabContent />}
           </div>
         </div>
       </div>
