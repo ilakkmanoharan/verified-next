@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getProblemSetProblemDoc } from "@/lib/firebase/firestore";
 import { MarkdownRenderer } from "@/components/problems-new/MarkdownRenderer";
+import { ProblemNewEditorPanel } from "@/components/problems-new/ProblemNewEditorPanel";
 import type { ProblemSetProblem } from "@/types/problemSet";
 
 export default function ProblemNewDetailPage() {
@@ -94,14 +95,9 @@ export default function ProblemNewDetailPage() {
         </div>
       </div>
 
-      {/* Right panel: editor placeholder (Phase 19) */}
+      {/* Right panel: code editor */}
       <div className="flex-1 lg:max-w-[50%]">
-        <div className="flex h-full items-center justify-center p-6">
-          <div className="text-center">
-            <p className="text-zinc-400">Code editor</p>
-            <p className="mt-1 text-sm text-zinc-600">Coming in Phase 19</p>
-          </div>
-        </div>
+        <ProblemNewEditorPanel problemId={docId} />
       </div>
     </div>
   );
