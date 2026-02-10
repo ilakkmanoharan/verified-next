@@ -29,5 +29,18 @@ service cloud.firestore {
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
       allow update, delete: if false;
     }
+    match /problemSets/{setId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+    match /problemSetProblems/{problemId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+    match /problemSetSubmissions/{submissionId} {
+      allow read: if request.auth != null && request.auth.uid == resource.data.userId;
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if false;
+    }
   }
 }

@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "next lint",
     "seed:tests": "tsx scripts/seed-tests.ts",
-    "seed:problems": "tsx scripts/seed-problems.ts"
+    "seed:problems": "tsx scripts/seed-problems.ts",
+    "load:problem-sets": "tsx scripts/load-problem-sets.ts"
   },
   "dependencies": {
     "firebase": "^11.0.2",
