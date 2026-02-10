@@ -16,6 +16,22 @@
         {"fieldPath": "userId", "order": "ASCENDING"},
         {"fieldPath": "createdAt", "order": "DESCENDING"}
       ]
+    },
+    {
+      "collectionGroup": "problemSetProblems",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "problemSetId", "order": "ASCENDING"}
+      ]
+    },
+    {
+      "collectionGroup": "problemSetSubmissions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "userId", "order": "ASCENDING"},
+        {"fieldPath": "status", "order": "ASCENDING"},
+        {"fieldPath": "submittedAt", "order": "DESCENDING"}
+      ]
     }
   ],
   "fieldOverrides": []
