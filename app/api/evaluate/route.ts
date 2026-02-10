@@ -8,10 +8,11 @@
  *
  * Phase 12: load problem + validate testsJson.
  * Phase 13: run code per test via Piston.
- * Phase 14: compare output (exact / float_tolerance / unordered) (this phase).
- * Phase 15: Submit flow — persist submission when submit === true.
+ * Phase 14: compare output (exact / float_tolerance / unordered).
+ * Phase 15: Submit flow — persist submission when submit === true (this phase).
  */
 
+import * as admin from "firebase-admin";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
 import type {
@@ -387,6 +388,52 @@ async function loadProblem(problemId: string): Promise<ProblemSetProblem | null>
   return snap.data() as ProblemSetProblem;
 }
 
+// ─── Submission persistence (Phase 15) ───────────────────────────────────────
+
+interface SubmitInput {
+  userId: string;
+  problemId: string;
+  problem: ProblemSetProblem;
+  code: string;
+  language: string;
+  allPassed: boolean;
+  testResults: TestResult[];
+  testsPassed: number;
+  testsTotal: number;
+}
+
+/**
+ * Write a problemSetSubmission document to Firestore.
+ * Returns the new document id.
+ */
+async function persistSubmission(
+  db: admin.firestore.Firestore,
+  input: SubmitInput
+): Promise<string> {
+  const {
+    userId, problemId, problem, code, language,
+    allPassed, testResults, testsPassed, testsTotal,
+  } = input;
+
+  const status: "accepted" | "wrong_answer" = allPassed ? "accepted" : "wrong_answer";
+
+  const docRef = await db.collection("problemSetSubmissions").add({
+    userId,
+    problemId,
+    problemSetId: problem.problemSetId,
+    taskId: problem.taskId,
+    code,
+    language,
+    status,
+    testResults,
+    testsPassed,
+    testsTotal,
+    submittedAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+
+  return docRef.id;
+}
+
 // ─── POST handler ─────────────────────────────────────────────────────────────
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -456,7 +503,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  // 5. Run code against all tests (Phase 13 — capture only, status not yet compared)
+  // 5. Run code against all tests; compare output
   let testResults: TestResult[];
   try {
     testResults = await runAllTests(code, language, testsJson, resourceLimits);
@@ -469,11 +516,38 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const testsPassed = testResults.filter((r) => r.status === "pass").length;
   const allPassed = testsPassed === testsTotal;
 
+  // 6. Persist submission when submit === true
+  let submissionId: string | undefined;
+  if (submit && userId) {
+    const db = getAdminDb()!;
+    try {
+      submissionId = await persistSubmission(db, {
+        userId,
+        problemId,
+        problem,
+        code,
+        language,
+        allPassed,
+        testResults,
+        testsPassed,
+        testsTotal,
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Firestore error";
+      return NextResponse.json(
+        { error: `Evaluation succeeded but submission could not be saved: ${msg}` },
+        { status: 500 }
+      );
+    }
+  }
+
   const response: EvaluateResponse = {
     allPassed,
     testsPassed,
     testsTotal,
     testResults,
+    ...(submit !== undefined && { accepted: allPassed }),
+    ...(submissionId !== undefined && { submissionId }),
   };
 
   return NextResponse.json(response, { status: 200 });
