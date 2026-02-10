@@ -420,6 +420,91 @@ export async function fetchTaskFiles(
   return doc;
 }
 
+// ─── Firestore upsert (Phase 11) ─────────────────────────────────────────────
+
+/**
+ * Derive the problem set id from the PROBLEM_SET_PATH env var.
+ * e.g. "problems/problem-sets1" → "problem-sets1"
+ */
+export function deriveProblemSetId(problemSetPath: string): string {
+  const segment = problemSetPath.split("/").filter(Boolean).pop();
+  if (!segment) throw new Error(`Cannot derive problemSetId from path: "${problemSetPath}"`);
+  return segment;
+}
+
+/** Deterministic document id for a problem: "<problemSetId>__<taskId>" */
+export function buildProblemDocId(problemSetId: string, taskId: string): string {
+  return `${problemSetId}__${taskId}`;
+}
+
+/**
+ * Upsert all problem documents into the `problemSetProblems` collection.
+ * Uses setDoc with merge so re-runs are idempotent (deterministic ids, updatedAt refresh).
+ * Returns the count of documents written.
+ */
+export async function upsertProblems(
+  db: admin.firestore.Firestore,
+  problemSetId: string,
+  docs: FullProblemDoc[]
+): Promise<number> {
+  let count = 0;
+  for (const doc of docs) {
+    const docId = buildProblemDocId(problemSetId, doc.taskId);
+    const ref = db.collection("problemSetProblems").doc(docId);
+
+    // Build payload — only include optional fields when present (merge won't delete absent fields)
+    const payload: Record<string, unknown> = {
+      id: docId,
+      problemSetId,
+      taskId: doc.taskId,
+      title: doc.title,
+      difficulty: doc.difficulty,
+      category: doc.category,
+      tags: doc.tags,
+      problemMarkdown: doc.problemMarkdown,
+      testsJson: doc.testsJson,
+      resourceLimits: doc.resourceLimits,
+      solutionLanguage: doc.solutionLanguage,
+      sourceRepo: GITHUB_REPO,
+      sourcePath: `${PROBLEM_SET_PATH}/${doc.taskId}`,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    };
+    if (doc.referenceSolution !== undefined) payload.referenceSolution = doc.referenceSolution;
+    if (doc.tutorialMarkdown !== undefined) payload.tutorialMarkdown = doc.tutorialMarkdown;
+
+    await ref.set(payload, { merge: true });
+    console.log(`  [upsert] problemSetProblems/${docId}`);
+    count++;
+  }
+  return count;
+}
+
+/**
+ * Upsert the parent problemSets document.
+ */
+export async function upsertProblemSet(
+  db: admin.firestore.Firestore,
+  problemSetId: string
+): Promise<void> {
+  const ref = db.collection("problemSets").doc(problemSetId);
+  // Derive a human-readable title: "problem-sets1" → "Problem Sets 1"
+  const title = problemSetId
+    .replace(/-/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+
+  await ref.set(
+    {
+      id: problemSetId,
+      title,
+      sourceRepo: GITHUB_REPO,
+      sourcePath: PROBLEM_SET_PATH,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+  console.log(`  [upsert] problemSets/${problemSetId}`);
+}
+
 // ─── Task folder listing (Phase 8) ───────────────────────────────────────────
 
 /**
@@ -437,20 +522,26 @@ async function main(): Promise<void> {
   validateEnv();
   initFirebase();
 
-  console.log(`\nRepo:      ${GITHUB_REPO}`);
-  console.log(`Path:      ${PROBLEM_SET_PATH}`);
-  console.log(`Token:     ${GITHUB_TOKEN ? "set" : "not set (public rate limit)"}\n`);
+  const problemSetId = deriveProblemSetId(PROBLEM_SET_PATH);
+  const db = admin.firestore();
 
+  console.log(`\nRepo:         ${GITHUB_REPO}`);
+  console.log(`Path:         ${PROBLEM_SET_PATH}`);
+  console.log(`ProblemSetId: ${problemSetId}`);
+  console.log(`Token:        ${GITHUB_TOKEN ? "set" : "not set (public rate limit)"}\n`);
+
+  // ── Step 1: list task folders ────────────────────────────────────────────
   const entries = await fetchRepoContents(GITHUB_REPO, PROBLEM_SET_PATH);
   const taskFolders = listTaskFolders(entries);
 
-  const skipped = entries.length - taskFolders.length;
+  const skippedDirs = entries.length - taskFolders.length;
   console.log(
     `Found ${taskFolders.length} task folder(s) in ${PROBLEM_SET_PATH}` +
-      (skipped > 0 ? ` (skipped ${skipped} non-directory file(s))` : "") +
+      (skippedDirs > 0 ? ` (skipped ${skippedDirs} non-directory file(s))` : "") +
       ":"
   );
 
+  // ── Step 2: fetch & parse all task files ─────────────────────────────────
   const fullDocs: FullProblemDoc[] = [];
   for (const folder of taskFolders) {
     const doc = await fetchTaskFiles(GITHUB_REPO, folder);
@@ -459,8 +550,24 @@ async function main(): Promise<void> {
 
   const skippedTasks = taskFolders.length - fullDocs.length;
   console.log(
-    `\nParsed ${fullDocs.length}/${taskFolders.length} task(s) successfully` +
-      (skippedTasks > 0 ? ` (${skippedTasks} skipped).` : ".")
+    `\nParsed ${fullDocs.length}/${taskFolders.length} task(s)` +
+      (skippedTasks > 0 ? ` (${skippedTasks} skipped due to missing/invalid files)` : "") +
+      "."
+  );
+
+  if (fullDocs.length === 0) {
+    console.log("Nothing to write. Exiting.");
+    return;
+  }
+
+  // ── Step 3: upsert to Firestore ──────────────────────────────────────────
+  console.log("\nWriting to Firestore...");
+  const written = await upsertProblems(db, problemSetId, fullDocs);
+  await upsertProblemSet(db, problemSetId);
+
+  console.log(
+    `\nDone. Upserted ${written} problem(s) and 1 problem set (${problemSetId}).` +
+      (skippedTasks > 0 ? ` Skipped: ${skippedTasks} task(s).` : "")
   );
 }
 
