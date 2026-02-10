@@ -130,6 +130,102 @@ export async function fetchFileContent(
   return res.text();
 }
 
+// ── Metadata type (matches metadata.json in each task folder) ─
+
+interface TaskMetadata {
+  id?: string;
+  title: string;
+  difficulty: "easy" | "medium" | "hard";
+  category: string | string[];
+  tags?: string[];
+  resource_limits?: { time_ms?: number; memory_mb?: number };
+  solution_language?: string;
+}
+
+/**
+ * Fetch raw file content; return null (instead of throwing) if 404.
+ */
+async function fetchFileContentOptional(
+  repo: string,
+  filePath: string,
+  token?: string
+): Promise<string | null> {
+  const url = `https://raw.githubusercontent.com/${repo}/main/${filePath}`;
+  const res = await fetch(url, { headers: githubHeaders(token) });
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error(`GitHub raw ${res.status} for ${filePath}`);
+  }
+  return res.text();
+}
+
+// ── Per-task parsing ────────────────────────────────────────
+
+/** Partial document built from metadata.json + problem.md (Phase 9). */
+interface PartialTaskData {
+  taskId: string;
+  title: string;
+  difficulty: "easy" | "medium" | "hard";
+  category: string[];
+  tags: string[];
+  problemMarkdown: string;
+  resourceLimits?: { time_ms?: number; memory_mb?: number };
+  solutionLanguage: string;
+}
+
+/**
+ * Fetch and parse metadata.json + problem.md for a single task folder.
+ * Returns null if either required file is missing (logs a warning).
+ */
+async function fetchTaskMetadataAndProblem(
+  repo: string,
+  folder: TaskFolder,
+  token?: string
+): Promise<PartialTaskData | null> {
+  const metaPath = `${folder.path}/metadata.json`;
+  const problemPath = `${folder.path}/problem.md`;
+
+  const [metaRaw, problemMd] = await Promise.all([
+    fetchFileContentOptional(repo, metaPath, token),
+    fetchFileContentOptional(repo, problemPath, token),
+  ]);
+
+  if (!metaRaw) {
+    console.warn(`  SKIP ${folder.taskId}: metadata.json not found`);
+    return null;
+  }
+  if (!problemMd) {
+    console.warn(`  SKIP ${folder.taskId}: problem.md not found`);
+    return null;
+  }
+
+  let meta: TaskMetadata;
+  try {
+    meta = JSON.parse(metaRaw) as TaskMetadata;
+  } catch {
+    console.warn(`  SKIP ${folder.taskId}: metadata.json is not valid JSON`);
+    return null;
+  }
+
+  if (!meta.title || !meta.difficulty) {
+    console.warn(`  SKIP ${folder.taskId}: metadata.json missing title or difficulty`);
+    return null;
+  }
+
+  const category = Array.isArray(meta.category) ? meta.category : [meta.category];
+
+  return {
+    taskId: folder.taskId,
+    title: meta.title,
+    difficulty: meta.difficulty,
+    category,
+    tags: meta.tags ?? [],
+    problemMarkdown: problemMd,
+    resourceLimits: meta.resource_limits,
+    solutionLanguage: meta.solution_language ?? "python",
+  };
+}
+
 // ── Task folder discovery ───────────────────────────────────
 
 interface TaskFolder {
@@ -201,9 +297,30 @@ async function main() {
   const _db = initFirebase();
   console.log("\nFirebase initialized successfully.");
 
-  // Phases 9-11: iterate taskFolders, parse each, upsert to Firestore
-  console.log(`\nReady to process ${taskFolders.length} tasks for set "${problemSetId}".`);
-  console.log("(Phases 9-11 will implement per-folder parsing and Firestore upsert.)");
+  // Step 3: For each task folder, fetch metadata.json + problem.md
+  console.log(`\nProcessing ${taskFolders.length} tasks for set "${problemSetId}"...\n`);
+
+  const parsed: PartialTaskData[] = [];
+  const skippedTasks: string[] = [];
+
+  for (const folder of taskFolders) {
+    console.log(`[${folder.taskId}]`);
+    const data = await fetchTaskMetadataAndProblem(repo, folder, token);
+    if (data) {
+      parsed.push(data);
+      console.log(`  OK: "${data.title}" (${data.difficulty}) [${data.category.join(", ")}]`);
+    } else {
+      skippedTasks.push(folder.taskId);
+    }
+  }
+
+  console.log(`\nParsed: ${parsed.length}  Skipped: ${skippedTasks.length}`);
+  if (skippedTasks.length > 0) {
+    console.log(`Skipped tasks: ${skippedTasks.join(", ")}`);
+  }
+
+  // Phases 10-11: fetch tests.json/reference/tutorial, then upsert to Firestore
+  console.log("\n(Phases 10-11 will add tests.json/reference/tutorial parsing and Firestore upsert.)");
 }
 
 main().catch((e) => {
