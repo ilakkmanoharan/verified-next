@@ -33,6 +33,15 @@
         {"fieldPath": "problemId", "order": "ASCENDING"},
         {"fieldPath": "submittedAt", "order": "DESCENDING"}
       ]
+    },
+    {
+      "collectionGroup": "problemSetSubmissions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "userId", "order": "ASCENDING"},
+        {"fieldPath": "status", "order": "ASCENDING"},
+        {"fieldPath": "submittedAt", "order": "DESCENDING"}
+      ]
     }
   ],
   "fieldOverrides": []

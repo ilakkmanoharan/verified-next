@@ -22,6 +22,7 @@ import type {
   ProblemSet,
   ProblemSetProblem,
   ProblemSetSubmission,
+  SolvedProblemSummary,
 } from "@/types/problemSet";
 
 export function getUserRef(uid: string): DocumentReference {
@@ -365,4 +366,61 @@ export async function getProblemSetSubmissionsForProblem(
   return snap.docs.map(
     (d) => ({ id: d.id, ...d.data() } as ProblemSetSubmission & { id: string })
   );
+}
+
+// ----- Solved Problems (profile) -----
+
+export async function getAcceptedProblemSetSubmissions(
+  userId: string
+): Promise<ProblemSetSubmission[]> {
+  const ref = collection(db, "problemSetSubmissions");
+  const q = query(
+    ref,
+    where("userId", "==", userId),
+    where("status", "==", "accepted"),
+    orderBy("submittedAt", "desc"),
+    limit(200)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => d.data() as ProblemSetSubmission);
+}
+
+export async function getSolvedProblemsForUser(
+  userId: string
+): Promise<SolvedProblemSummary[]> {
+  const submissions = await getAcceptedProblemSetSubmissions(userId);
+
+  // Dedupe by problemId — keep the first (most recent) submission per problem
+  const seen = new Set<string>();
+  const uniqueProblemIds: string[] = [];
+  for (const sub of submissions) {
+    if (!seen.has(sub.problemId)) {
+      seen.add(sub.problemId);
+      uniqueProblemIds.push(sub.problemId);
+    }
+  }
+
+  if (uniqueProblemIds.length === 0) return [];
+
+  // Batch-fetch problem details
+  const problems = await Promise.all(
+    uniqueProblemIds.map((pid) => getProblemSetProblemDoc(pid))
+  );
+
+  const summaries: SolvedProblemSummary[] = [];
+  for (let i = 0; i < uniqueProblemIds.length; i++) {
+    const prob = problems[i];
+    if (!prob) continue; // problem may have been deleted
+    summaries.push({
+      problemId: uniqueProblemIds[i],
+      problemSetId: prob.problemSetId,
+      taskId: prob.taskId,
+      title: prob.title,
+      difficulty: prob.difficulty,
+      category: prob.category,
+      link: `/problems-new/${prob.problemSetId}/${prob.taskId}`,
+    });
+  }
+
+  return summaries;
 }

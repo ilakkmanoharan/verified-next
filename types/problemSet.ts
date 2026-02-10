@@ -118,3 +118,15 @@ export interface ProblemSetSubmission {
   testResults?: TestResult[];
   submittedAt: unknown; // Firestore Timestamp
 }
+
+// ── Solved Problem Summary (profile display) ────────────────
+
+export interface SolvedProblemSummary {
+  problemId: string;
+  problemSetId: string;
+  taskId: string;
+  title: string;
+  difficulty: ProblemSetDifficulty;
+  category: string[];
+  link: string;
+}
