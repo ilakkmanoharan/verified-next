@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getProblemSetProblemDoc } from "@/lib/firebase/firestore";
+import { getProblemSetProblemDoc, createProblemSetSubmission } from "@/lib/firebase/firestore";
 import type { ProblemSetProblem, TestCase, TestResult, ComparisonMode } from "@/types/problemSet";
 
 const PISTON_URL = "https://emkc.org/api/v2/piston/execute";
@@ -304,14 +304,33 @@ export async function POST(request: NextRequest) {
       testResults.push(result);
     }
 
-    // Phase 15 will add submit persistence
     const testsPassed = testResults.filter((r) => r.status === "pass").length;
+    const allPassed = testsPassed === tests.length;
+
+    // Submit flow: persist to Firestore if submit=true and userId provided
+    let submissionId: string | undefined;
+    if (body.submit && body.userId) {
+      const status = allPassed ? "accepted" as const : "wrong_answer" as const;
+      submissionId = await createProblemSetSubmission({
+        userId: body.userId,
+        problemId,
+        problemSetId: problem.problemSetId,
+        taskId: problem.taskId,
+        code,
+        language,
+        status,
+        testsPassed,
+        testsTotal: tests.length,
+        testResults,
+      });
+    }
 
     return NextResponse.json({
-      allPassed: testsPassed === tests.length,
+      allPassed,
       testsPassed,
       testsTotal: tests.length,
       testResults,
+      ...(body.submit ? { accepted: allPassed, submissionId } : {}),
     });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Evaluate failed";
