@@ -148,6 +148,17 @@ export async function fetchRepoContents(
   return data;
 }
 
+// ─── Task folder listing (Phase 8) ───────────────────────────────────────────
+
+/**
+ * From the top-level listing of a problem set path, return only the
+ * subdirectory entries (type === "dir"). Each directory name is the taskId.
+ * Files at the set root (e.g. README.md) are silently skipped.
+ */
+export function listTaskFolders(entries: GitHubEntry[]): GitHubEntry[] {
+  return entries.filter((e) => e.type === "dir");
+}
+
 // ─── Entry point ─────────────────────────────────────────────────────────────
 
 async function main(): Promise<void> {
@@ -159,10 +170,16 @@ async function main(): Promise<void> {
   console.log(`Token:     ${GITHUB_TOKEN ? "set" : "not set (public rate limit)"}\n`);
 
   const entries = await fetchRepoContents(GITHUB_REPO, PROBLEM_SET_PATH);
+  const taskFolders = listTaskFolders(entries);
 
-  console.log(`Found ${entries.length} entries in ${PROBLEM_SET_PATH}:\n`);
-  for (const e of entries) {
-    console.log(`  [${e.type.padEnd(4)}]  ${e.name}`);
+  const skipped = entries.length - taskFolders.length;
+  console.log(
+    `Found ${taskFolders.length} task folder(s) in ${PROBLEM_SET_PATH}` +
+      (skipped > 0 ? ` (skipped ${skipped} non-directory file(s))` : "") +
+      ":\n"
+  );
+  for (const folder of taskFolders) {
+    console.log(`  taskId: ${folder.name}`);
   }
 }
 
