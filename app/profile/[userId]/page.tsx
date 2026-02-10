@@ -3,9 +3,17 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Image from "next/image";
-import { getProfileDoc, getUserDoc } from "@/lib/firebase/firestore";
+import Link from "next/link";
+import { getProfileDoc, getUserDoc, getSolvedProblemsForUser } from "@/lib/firebase/firestore";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Profile } from "@/types/profile";
+import type { SolvedProblemSummary } from "@/types/problemSet";
+
+const DIFFICULTY_COLORS: Record<string, string> = {
+  easy: "text-green-400",
+  medium: "text-yellow-400",
+  hard: "text-red-400",
+};
 
 export default function PublicProfilePage() {
   const params = useParams();
@@ -15,6 +23,8 @@ export default function PublicProfilePage() {
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [photoURL, setPhotoURL] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [solved, setSolved] = useState<SolvedProblemSummary[]>([]);
+  const [loadingSolved, setLoadingSolved] = useState(true);
 
   const isOwnProfile = currentUser?.uid === userId;
 
@@ -56,6 +66,24 @@ export default function PublicProfilePage() {
       cancelled = true;
     };
   }, [userId, isOwnProfile]);
+
+  // Fetch solved problems once profile is visible
+  useEffect(() => {
+    if (!userId || loading || profile === "private" || !profile) {
+      setLoadingSolved(false);
+      return;
+    }
+    let cancelled = false;
+    getSolvedProblemsForUser(userId)
+      .then((data) => {
+        if (!cancelled) setSolved(data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingSolved(false);
+      });
+    return () => { cancelled = true; };
+  }, [userId, loading, profile]);
 
   if (loading) {
     return (
@@ -229,6 +257,66 @@ export default function PublicProfilePage() {
           </div>
         </section>
       )}
+
+      {/* Problems solved */}
+      <section className="mt-8">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-white">Problems solved</h2>
+          {!loadingSolved && solved.length > 0 && (
+            <span className="text-sm text-zinc-400">{solved.length} solved</span>
+          )}
+        </div>
+        {loadingSolved ? (
+          <div className="flex justify-center py-6">
+            <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
+          </div>
+        ) : solved.length === 0 ? (
+          <p className="text-sm text-zinc-500">No problems solved yet.</p>
+        ) : (
+          <div className="overflow-hidden rounded-lg border border-zinc-800">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-zinc-800 bg-zinc-900/80">
+                <tr>
+                  <th className="px-4 py-2 font-medium text-zinc-400">Title</th>
+                  <th className="px-4 py-2 font-medium text-zinc-400 w-24">Difficulty</th>
+                  <th className="px-4 py-2 font-medium text-zinc-400">Category</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-800">
+                {solved.map((p) => (
+                  <tr key={p.problemId} className="transition-colors hover:bg-zinc-800/50">
+                    <td className="px-4 py-2">
+                      <Link
+                        href={p.link}
+                        className="font-medium text-white hover:text-blue-400 transition-colors"
+                      >
+                        {p.title}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-2">
+                      <span className={`text-xs font-medium capitalize ${DIFFICULTY_COLORS[p.difficulty] ?? "text-zinc-400"}`}>
+                        {p.difficulty}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2">
+                      <div className="flex flex-wrap gap-1">
+                        {p.category.map((cat) => (
+                          <span
+                            key={cat}
+                            className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400"
+                          >
+                            {cat}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
