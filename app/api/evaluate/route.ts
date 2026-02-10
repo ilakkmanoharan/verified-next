@@ -1,8 +1,98 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getProblemSetProblemDoc } from "@/lib/firebase/firestore";
-import type { ProblemSetProblem, TestCase, TestResult } from "@/types/problemSet";
+import type { ProblemSetProblem, TestCase, TestResult, ComparisonMode } from "@/types/problemSet";
 
 const PISTON_URL = "https://emkc.org/api/v2/piston/execute";
+
+// ── Comparison helpers ──────────────────────────────────────
+
+/** Deep equality for JSON-serializable values. */
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a === null || b === null) return a === b;
+  if (typeof a !== typeof b) return false;
+
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((val, i) => deepEqual(val, b[i]));
+  }
+
+  if (typeof a === "object" && typeof b === "object") {
+    const aObj = a as Record<string, unknown>;
+    const bObj = b as Record<string, unknown>;
+    const aKeys = Object.keys(aObj);
+    const bKeys = Object.keys(bObj);
+    if (aKeys.length !== bKeys.length) return false;
+    return aKeys.every((key) => key in bObj && deepEqual(aObj[key], bObj[key]));
+  }
+
+  return false;
+}
+
+/** Compare two numbers within a tolerance. */
+function numbersClose(a: number, b: number, tol: number): boolean {
+  return Math.abs(a - b) <= tol;
+}
+
+/** Deep comparison with float tolerance for all numeric values. */
+function deepEqualFloat(a: unknown, b: unknown, tol: number): boolean {
+  if (typeof a === "number" && typeof b === "number") {
+    return numbersClose(a, b, tol);
+  }
+  if (a === b) return true;
+  if (a === null || b === null) return a === b;
+  if (typeof a !== typeof b) return false;
+
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((val, i) => deepEqualFloat(val, b[i], tol));
+  }
+
+  if (typeof a === "object" && typeof b === "object") {
+    const aObj = a as Record<string, unknown>;
+    const bObj = b as Record<string, unknown>;
+    const aKeys = Object.keys(aObj);
+    const bKeys = Object.keys(bObj);
+    if (aKeys.length !== bKeys.length) return false;
+    return aKeys.every((key) => key in bObj && deepEqualFloat(aObj[key], bObj[key], tol));
+  }
+
+  return false;
+}
+
+/**
+ * Normalize a value for unordered comparison:
+ * - Arrays: sort elements by their JSON string representation
+ * - Nested arrays (e.g. array of arrays): sort each inner array first, then sort outer
+ */
+function normalizeForUnordered(val: unknown): unknown {
+  if (Array.isArray(val)) {
+    const normalized = val.map(normalizeForUnordered);
+    return normalized.sort((a, b) =>
+      JSON.stringify(a) < JSON.stringify(b) ? -1 : JSON.stringify(a) > JSON.stringify(b) ? 1 : 0
+    );
+  }
+  return val;
+}
+
+/** Compare actual vs expected using the specified comparison mode. */
+function compareOutput(
+  actual: unknown,
+  expected: unknown,
+  comparison: ComparisonMode,
+  floatTolerance?: number
+): boolean {
+  switch (comparison) {
+    case "exact":
+      return deepEqual(actual, expected);
+    case "float_tolerance":
+      return deepEqualFloat(actual, expected, floatTolerance ?? 1e-9);
+    case "unordered":
+      return deepEqual(normalizeForUnordered(actual), normalizeForUnordered(expected));
+    default:
+      return deepEqual(actual, expected);
+  }
+}
 
 const LANGUAGE_MAP: Record<string, { language: string; filename: string }> = {
   python: { language: "python", filename: "main.py" },
@@ -84,14 +174,15 @@ async function executeViaPiston(
 }
 
 /**
- * Run user code against a single test case.
- * Captures stdout, parses as JSON → actual. Does NOT compare to expected yet.
+ * Run user code against a single test case, then compare actual to expected.
  */
 async function runTestCase(
   code: string,
   lang: { language: string; filename: string },
   test: TestCase,
-  runTimeout: number
+  runTimeout: number,
+  comparison: ComparisonMode,
+  floatTolerance?: number
 ): Promise<TestResult> {
   const stdin = JSON.stringify(test.input);
 
@@ -147,13 +238,16 @@ async function runTestCase(
     };
   }
 
-  // Return result with actual captured — comparison happens in Phase 14
+  // Compare actual to expected
+  const passed = compareOutput(actual, test.expected_output, comparison, floatTolerance);
+
   return {
     name: test.name,
-    status: "fail", // placeholder until Phase 14 comparison
+    status: passed ? "pass" : "fail",
     expected: test.expected_output,
     actual,
     executionTimeMs,
+    errorMessage: passed ? undefined : "Output does not match expected",
   };
 }
 
@@ -198,17 +292,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { tests } = testsJson;
+    const { tests, comparison, float_tolerance } = testsJson;
     const runTimeout = problem.resourceLimits?.time_ms ?? DEFAULT_RUN_TIMEOUT;
 
-    // Run user code against each test case
+    // Run user code against each test case and compare output
     const testResults: TestResult[] = [];
     for (const test of tests) {
-      const result = await runTestCase(code, mapped, test, runTimeout);
+      const result = await runTestCase(
+        code, mapped, test, runTimeout, comparison, float_tolerance
+      );
       testResults.push(result);
     }
 
-    // Phase 14 will replace placeholder status with actual comparison
     // Phase 15 will add submit persistence
     const testsPassed = testResults.filter((r) => r.status === "pass").length;
 
