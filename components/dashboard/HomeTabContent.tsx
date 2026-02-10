@@ -38,29 +38,43 @@ function formatDate(timestamp: unknown): string {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
+const TEST_ATTEMPTS_INDEX_URL =
+  "https://console.firebase.google.com/v1/r/project/verified-next/firestore/indexes?create_composite=ClJwcm9qZWN0cy92ZXJpZmllZC1uZXh0L2RhdGFiYXNlcy8oZGVmYXVsdCkvY29sbGVjdGlvbkdyb3Vwcy90ZXN0QXR0ZW1wdHMvaW5kZXhlcy9fEAEaCgoGdXNlcklkEAEaDQoJY3JlYXRlZEF0EAIaDAoIX19uYW1lX18QAg";
+
 export function HomeTabContent() {
   const { user } = useAuth();
   const [attempts, setAttempts] = useState<(TestAttempt & { id: string })[]>([]);
   const [loading, setLoading] = useState(true);
+  const [indexRequired, setIndexRequired] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) {
       setLoading(false);
+      setIndexRequired(null);
       return;
     }
 
+    const uid = user.uid;
     let cancelled = false;
+    setIndexRequired(null);
 
     async function loadAttempts() {
       try {
-        const userAttempts = await getTestAttemptsForUser(user.uid);
+        const userAttempts = await getTestAttemptsForUser(uid);
         if (!cancelled) {
           setAttempts(userAttempts);
+          setIndexRequired(null);
         }
       } catch (error) {
-        console.error("Failed to load test attempts:", error);
+        const err = error as Error & { code?: string };
+        const msg = err?.message ?? String(error);
+        const needsIndex = msg.includes("requires an index") || err?.code === "failed-precondition";
         if (!cancelled) {
           setAttempts([]);
+          setIndexRequired(needsIndex ? TEST_ATTEMPTS_INDEX_URL : null);
+        }
+        if (!needsIndex) {
+          console.error("Failed to load test attempts:", error);
         }
       } finally {
         if (!cancelled) {
@@ -85,6 +99,21 @@ export function HomeTabContent() {
         {loading ? (
           <div className="mt-4 flex justify-center py-8">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
+          </div>
+        ) : indexRequired ? (
+          <div className="mt-4 rounded-lg border border-amber-800 bg-amber-950/30 p-6 text-center">
+            <p className="text-sm text-amber-200">Firestore index required</p>
+            <p className="mt-1 text-xs text-amber-200/80">
+              Create the composite index for test attempts, then refresh.
+            </p>
+            <a
+              href={indexRequired}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 inline-flex rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-500"
+            >
+              Create index in Firebase Console
+            </a>
           </div>
         ) : attempts.length === 0 ? (
           <div className="mt-4 rounded-lg border border-dashed border-zinc-700 bg-zinc-800/30 p-6 text-center">

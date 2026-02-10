@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { getTestsByFocus, getAllTests } from "@/lib/firebase/firestore";
 import type { Test } from "@/types/test";
@@ -15,7 +15,7 @@ function levelLabel(level: string): string {
   return level.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 }
 
-export default function TestsPage() {
+function TestsPageContent() {
   const searchParams = useSearchParams();
   const focus = searchParams.get("focus");
   const [tests, setTests] = useState<(Test & { id: string })[]>([]);
@@ -107,5 +107,22 @@ export default function TestsPage() {
         </ul>
       )}
     </div>
+  );
+}
+
+export default function TestsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-3xl px-4 py-12">
+          <h1 className="text-2xl font-bold text-white">Tests</h1>
+          <div className="mt-8 flex justify-center">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
+          </div>
+        </div>
+      }
+    >
+      <TestsPageContent />
+    </Suspense>
   );
 }
