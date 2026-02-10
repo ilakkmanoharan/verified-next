@@ -148,6 +148,197 @@ export async function fetchRepoContents(
   return data;
 }
 
+// ─── File content fetch (Phase 9) ────────────────────────────────────────────
+
+/**
+ * Fetch a single file's raw text content from a GitHub repo via the Contents API.
+ * Returns null if the file is not found (404); throws on other errors.
+ * Uses base64 decoding for normal files; falls back to download_url for large files.
+ */
+export async function fetchFileContent(
+  repo: string,
+  filePath: string
+): Promise<string | null> {
+  const [owner, repoName] = repo.split("/");
+  const url = `${GITHUB_API_BASE}/repos/${owner}/${repoName}/contents/${filePath}`;
+
+  const res = await fetch(url, { headers: buildHeaders() });
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`GitHub API error ${res.status} ${res.statusText} for ${url}\n${body}`);
+  }
+
+  const data = (await res.json()) as {
+    content?: string;
+    encoding?: string;
+    download_url?: string | null;
+  };
+
+  if (data.encoding === "base64" && data.content) {
+    return Buffer.from(data.content.replace(/\n/g, ""), "base64").toString("utf8");
+  }
+
+  // Large files: GitHub omits content and provides download_url instead
+  if (data.download_url) {
+    const rawRes = await fetch(data.download_url);
+    if (!rawRes.ok) throw new Error(`Failed to fetch download_url: ${data.download_url}`);
+    return rawRes.text();
+  }
+
+  return null;
+}
+
+// ─── metadata.json parsing (Phase 9) ─────────────────────────────────────────
+
+/** Raw shape of metadata.json as it exists in the repo (snake_case, loose types). */
+export interface RawMetadata {
+  id?: string;
+  title?: string;
+  /** May be capitalised, e.g. "Easy" — normalised to lowercase on parse. */
+  difficulty?: string;
+  /** May be a string or array of strings. */
+  category?: string | string[];
+  tags?: string[];
+  /** Top-level time limit (actual repo shape). */
+  time_limit_ms?: number;
+  /** Top-level memory limit (actual repo shape). */
+  memory_limit_mb?: number;
+  /** Language field (actual repo shape: "language" or "solution_language"). */
+  language?: string;
+  solution_language?: string;
+  /** Alternative nested resource_limits (Design §2 shape). */
+  resource_limits?: { time_ms?: number; memory_mb?: number };
+  /** Ignored extra fields (e.g. cognitive_focus). */
+  [key: string]: unknown;
+}
+
+/** Validated + normalised partial Firestore document built from metadata + problem.md. */
+export interface PartialProblemDoc {
+  taskId: string;
+  title: string;
+  difficulty: "easy" | "medium" | "hard";
+  category: string[];
+  tags: string[];
+  problemMarkdown: string;
+  resourceLimits: { time_ms?: number; memory_mb?: number };
+  solutionLanguage: string;
+}
+
+/**
+ * Parse raw metadata.json content into a typed object.
+ * Returns null and logs a warning when required fields (title) are missing.
+ */
+export function parseMetadata(
+  raw: unknown,
+  taskId: string
+): RawMetadata | null {
+  if (typeof raw !== "object" || raw === null) {
+    console.warn(`  [skip] ${taskId}: metadata.json is not a JSON object`);
+    return null;
+  }
+  const m = raw as RawMetadata;
+  if (!m.title || typeof m.title !== "string") {
+    console.warn(`  [skip] ${taskId}: metadata.json missing required field "title"`);
+    return null;
+  }
+  return m;
+}
+
+/** Normalise difficulty to lowercase "easy" | "medium" | "hard", defaulting to "medium". */
+function normaliseDifficulty(raw: string | undefined): "easy" | "medium" | "hard" {
+  const lower = (raw ?? "").toLowerCase().trim();
+  if (lower === "easy" || lower === "medium" || lower === "hard") return lower;
+  console.warn(`  [warn] Unknown difficulty "${raw}", defaulting to "medium"`);
+  return "medium";
+}
+
+/** Normalise category to string[]; accepts string or array. */
+function normaliseCategory(raw: string | string[] | undefined): string[] {
+  if (!raw) return [];
+  if (typeof raw === "string") return raw.trim() ? [raw.trim()] : [];
+  return (raw as unknown[]).filter((c) => typeof c === "string" && c.trim()) as string[];
+}
+
+/**
+ * Build the partial Firestore document from parsed metadata and problem.md content.
+ */
+export function buildPartialDoc(
+  taskId: string,
+  meta: RawMetadata,
+  problemMarkdown: string
+): PartialProblemDoc {
+  const solutionLanguage =
+    (meta.solution_language ?? meta.language ?? "python").toLowerCase();
+
+  // Support both top-level fields (actual repo) and nested resource_limits (Design §2)
+  const resourceLimits: { time_ms?: number; memory_mb?: number } = {};
+  if (meta.time_limit_ms != null) resourceLimits.time_ms = meta.time_limit_ms;
+  if (meta.memory_limit_mb != null) resourceLimits.memory_mb = meta.memory_limit_mb;
+  if (meta.resource_limits?.time_ms != null)
+    resourceLimits.time_ms ??= meta.resource_limits.time_ms;
+  if (meta.resource_limits?.memory_mb != null)
+    resourceLimits.memory_mb ??= meta.resource_limits.memory_mb;
+
+  return {
+    taskId,
+    title: meta.title!,
+    difficulty: normaliseDifficulty(meta.difficulty),
+    category: normaliseCategory(meta.category),
+    tags: Array.isArray(meta.tags)
+      ? (meta.tags as unknown[]).filter((t) => typeof t === "string") as string[]
+      : [],
+    problemMarkdown,
+    resourceLimits,
+    solutionLanguage,
+  };
+}
+
+/**
+ * For a single task folder, fetch metadata.json and problem.md, then build and
+ * return the partial document.  Returns null if a required file is missing or invalid.
+ */
+export async function fetchTaskFiles(
+  repo: string,
+  taskFolder: GitHubEntry
+): Promise<PartialProblemDoc | null> {
+  const taskId = taskFolder.name;
+  const base = taskFolder.path; // e.g. "problems/problem-sets1/fast-slow-duplicate"
+
+  console.log(`\n  → ${taskId}`);
+
+  // Fetch metadata.json (required)
+  const metaRaw = await fetchFileContent(repo, `${base}/metadata.json`);
+  if (metaRaw === null) {
+    console.warn(`  [skip] ${taskId}: metadata.json not found`);
+    return null;
+  }
+
+  let metaParsed: unknown;
+  try {
+    metaParsed = JSON.parse(metaRaw);
+  } catch {
+    console.warn(`  [skip] ${taskId}: metadata.json is not valid JSON`);
+    return null;
+  }
+
+  const meta = parseMetadata(metaParsed, taskId);
+  if (!meta) return null;
+
+  // Fetch problem.md (required)
+  const problemMarkdown = await fetchFileContent(repo, `${base}/problem.md`);
+  if (problemMarkdown === null) {
+    console.warn(`  [skip] ${taskId}: problem.md not found`);
+    return null;
+  }
+
+  const doc = buildPartialDoc(taskId, meta, problemMarkdown);
+  console.log(
+    `  [ok]   ${taskId}: "${doc.title}" | ${doc.difficulty} | ${doc.category.join(", ") || "(no category)"}`
+  );
+  return doc;
+}
+
 // ─── Task folder listing (Phase 8) ───────────────────────────────────────────
 
 /**
@@ -176,11 +367,18 @@ async function main(): Promise<void> {
   console.log(
     `Found ${taskFolders.length} task folder(s) in ${PROBLEM_SET_PATH}` +
       (skipped > 0 ? ` (skipped ${skipped} non-directory file(s))` : "") +
-      ":\n"
+      ":"
   );
+
+  const partialDocs: PartialProblemDoc[] = [];
   for (const folder of taskFolders) {
-    console.log(`  taskId: ${folder.name}`);
+    const doc = await fetchTaskFiles(GITHUB_REPO, folder);
+    if (doc) partialDocs.push(doc);
   }
+
+  console.log(
+    `\nParsed ${partialDocs.length}/${taskFolders.length} task(s) successfully.`
+  );
 }
 
 main().catch((e: unknown) => {
