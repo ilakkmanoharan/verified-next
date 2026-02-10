@@ -373,6 +373,75 @@ async function listTaskFolders(
   return folders;
 }
 
+// ── Firestore upsert ────────────────────────────────────────
+
+/**
+ * Build deterministic document ID: "problemSetId__taskId"
+ * e.g. "problem-sets1__fast-slow-duplicate"
+ */
+function buildDocId(problemSetId: string, taskId: string): string {
+  return `${problemSetId}__${taskId}`;
+}
+
+/**
+ * Upsert a single problemSetProblem document into Firestore.
+ * Uses setDoc with merge for idempotency.
+ */
+async function upsertProblemSetProblem(
+  db: admin.firestore.Firestore,
+  problemSetId: string,
+  task: FullTaskData,
+  repo: string,
+  problemSetPath: string
+): Promise<void> {
+  const docId = buildDocId(problemSetId, task.taskId);
+  const ref = db.collection("problemSetProblems").doc(docId);
+
+  const doc: Record<string, unknown> = {
+    id: docId,
+    problemSetId,
+    taskId: task.taskId,
+    title: task.title,
+    difficulty: task.difficulty,
+    category: task.category,
+    tags: task.tags,
+    problemMarkdown: task.problemMarkdown,
+    testsJson: task.testsJson,
+    solutionLanguage: task.solutionLanguage,
+    sourceRepo: repo,
+    sourcePath: `${problemSetPath}/${task.taskId}`,
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  };
+
+  if (task.referenceSolution !== undefined) doc.referenceSolution = task.referenceSolution;
+  if (task.tutorialMarkdown !== undefined) doc.tutorialMarkdown = task.tutorialMarkdown;
+  if (task.resourceLimits !== undefined) doc.resourceLimits = task.resourceLimits;
+
+  await ref.set(doc, { merge: true });
+}
+
+/**
+ * Upsert the problemSet document for the set itself.
+ */
+async function upsertProblemSet(
+  db: admin.firestore.Firestore,
+  problemSetId: string,
+  repo: string,
+  problemSetPath: string
+): Promise<void> {
+  const ref = db.collection("problemSets").doc(problemSetId);
+  await ref.set(
+    {
+      id: problemSetId,
+      title: problemSetId, // default title from id; can be overridden later
+      sourceRepo: repo,
+      sourcePath: problemSetPath,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+}
+
 // ── Main ────────────────────────────────────────────────────
 
 async function main() {
@@ -394,7 +463,7 @@ async function main() {
   }
 
   // Initialize Firebase
-  const _db = initFirebase();
+  const db = initFirebase();
   console.log("\nFirebase initialized successfully.");
 
   // Step 3: For each task folder, fetch all files and build full task data
@@ -425,13 +494,41 @@ async function main() {
     console.log(`  OK`);
   }
 
-  console.log(`\nReady: ${tasks.length}  Skipped: ${skippedTasks.length}`);
+  console.log(`\nParsed: ${tasks.length}  Skipped: ${skippedTasks.length}`);
   if (skippedTasks.length > 0) {
     console.log(`Skipped tasks: ${skippedTasks.join(", ")}`);
   }
 
-  // Phase 11: upsert to Firestore
-  console.log("\n(Phase 11 will upsert to Firestore.)");
+  if (tasks.length === 0) {
+    console.log("No valid tasks to upsert.");
+    return;
+  }
+
+  // Step 4: Upsert problemSet document
+  console.log(`\nUpserting problemSet "${problemSetId}"...`);
+  await upsertProblemSet(db, problemSetId, repo, problemSetPath);
+  console.log("  OK");
+
+  // Step 5: Upsert each problemSetProblem document
+  console.log(`\nUpserting ${tasks.length} problemSetProblem documents...\n`);
+  let upserted = 0;
+  for (const task of tasks) {
+    const docId = buildDocId(problemSetId, task.taskId);
+    await upsertProblemSetProblem(db, problemSetId, task, repo, problemSetPath);
+    upserted++;
+    console.log(`  [${upserted}/${tasks.length}] ${docId} — "${task.title}"`);
+  }
+
+  // Summary
+  console.log("\n" + "=".repeat(50));
+  console.log("Load complete.");
+  console.log(`  Problem set:  ${problemSetId}`);
+  console.log(`  Upserted:     ${upserted} problems`);
+  console.log(`  Skipped:      ${skippedTasks.length} folders`);
+  if (skippedTasks.length > 0) {
+    console.log(`  Skipped list: ${skippedTasks.join(", ")}`);
+  }
+  console.log("=".repeat(50));
 }
 
 main().catch((e) => {
