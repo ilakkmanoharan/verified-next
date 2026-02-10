@@ -479,6 +479,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     problem = await loadProblem(problemId);
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Firestore error";
+    const isCredentialError =
+      /credentials|project\s*id|could not load the default credentials/i.test(msg);
+    if (isCredentialError) {
+      return NextResponse.json(
+        {
+          error:
+            "Run/Submit requires server-side Firebase credentials. Set GOOGLE_APPLICATION_CREDENTIALS to your service account JSON path, or FIREBASE_SERVICE_ACCOUNT to the JSON string. See .env.local.example.",
+        },
+        { status: 503 }
+      );
+    }
     return NextResponse.json({ error: `Failed to load problem: ${msg}` }, { status: 500 });
   }
 

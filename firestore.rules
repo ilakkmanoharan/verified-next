@@ -30,15 +30,15 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Problem sets: read by any authenticated user; write only by backend/script (service account).
+    // Problem sets: read by anyone (public catalog); write only by backend/script (service account).
     match /problemSets/{problemSetId} {
-      allow read: if request.auth != null;
+      allow read: if true;
       allow write: if false;
     }
 
-    // Problem set problems: read by any authenticated user; write only by backend/script.
+    // Problem set problems: read by anyone (public catalog); write only by backend/script.
     match /problemSetProblems/{problemId} {
-      allow read: if request.auth != null;
+      allow read: if true;
       allow write: if false;
     }
 
