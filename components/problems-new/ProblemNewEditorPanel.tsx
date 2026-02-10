@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 import type { TestResult } from "@/types/problemSet";
 
 interface EvaluateResult {
@@ -14,7 +15,6 @@ interface EvaluateResult {
 
 interface ProblemNewEditorPanelProps {
   problemId: string;
-  onSubmit?: (code: string, language: string) => Promise<void>;
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -31,23 +31,36 @@ const STATUS_LABELS: Record<string, string> = {
   runtime_error: "Runtime Error",
 };
 
-export function ProblemNewEditorPanel({ problemId, onSubmit }: ProblemNewEditorPanelProps) {
+export function ProblemNewEditorPanel({ problemId }: ProblemNewEditorPanelProps) {
+  const { user } = useAuth();
   const [language, setLanguage] = useState<"python" | "java">("python");
   const [code, setCode] = useState("import json, sys\n\ndef solve(input_data):\n    # Your solution here\n    pass\n\nif __name__ == \"__main__\":\n    data = json.load(sys.stdin)\n    result = solve(data)\n    json.dump(result, sys.stdout)\n");
   const [running, setRunning] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<EvaluateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expandedTests, setExpandedTests] = useState<Set<string>>(new Set());
 
-  const handleRun = async () => {
-    setRunning(true);
+  const busy = running || submitting;
+
+  const callEvaluate = async (submit: boolean) => {
+    if (submit) {
+      setSubmitting(true);
+    } else {
+      setRunning(true);
+    }
     setResult(null);
     setError(null);
     try {
+      const body: Record<string, unknown> = { code, language, problemId };
+      if (submit && user) {
+        body.submit = true;
+        body.userId = user.uid;
+      }
       const res = await fetch("/api/evaluate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, language, problemId }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -59,8 +72,12 @@ export function ProblemNewEditorPanel({ problemId, onSubmit }: ProblemNewEditorP
       setError(e instanceof Error ? e.message : "Request failed");
     } finally {
       setRunning(false);
+      setSubmitting(false);
     }
   };
+
+  const handleRun = () => callEvaluate(false);
+  const handleSubmit = () => callEvaluate(true);
 
   const toggleTest = (name: string) => {
     setExpandedTests((prev) => {
@@ -108,11 +125,29 @@ export function ProblemNewEditorPanel({ problemId, onSubmit }: ProblemNewEditorP
           )}
         </div>
 
+        {/* Accepted / Wrong Answer banner */}
+        {result && result.accepted !== undefined && (
+          <div
+            className={`flex items-center justify-between px-4 py-2 text-sm font-medium ${
+              result.accepted
+                ? "bg-green-950/40 text-green-400"
+                : "bg-red-950/40 text-red-400"
+            }`}
+          >
+            <span>{result.accepted ? "Accepted" : "Wrong Answer"}</span>
+            {result.submissionId && (
+              <span className="text-xs text-zinc-500">Saved</span>
+            )}
+          </div>
+        )}
+
         <div className="max-h-[250px] overflow-y-auto">
-          {running && (
+          {busy && (
             <div className="flex items-center gap-2 p-4">
               <div className="h-4 w-4 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
-              <span className="text-sm text-zinc-400">Running tests...</span>
+              <span className="text-sm text-zinc-400">
+                {submitting ? "Submitting..." : "Running tests..."}
+              </span>
             </div>
           )}
 
@@ -122,7 +157,7 @@ export function ProblemNewEditorPanel({ problemId, onSubmit }: ProblemNewEditorP
             </div>
           )}
 
-          {!running && !error && !result && (
+          {!busy && !error && !result && (
             <div className="p-4">
               <p className="text-sm text-zinc-500">Click Run to execute your code against the test suite.</p>
             </div>
@@ -177,25 +212,27 @@ export function ProblemNewEditorPanel({ problemId, onSubmit }: ProblemNewEditorP
           )}
         </div>
 
-        {/* Run button */}
-        <div className="flex gap-2 border-t border-zinc-800 p-3">
+        {/* Run / Submit buttons */}
+        <div className="flex items-center gap-2 border-t border-zinc-800 p-3">
           <button
             type="button"
             onClick={handleRun}
-            disabled={running}
+            disabled={busy}
             className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
           >
             {running ? "Running..." : "Run"}
           </button>
-          {onSubmit && (
+          {user ? (
             <button
               type="button"
-              onClick={() => onSubmit(code, language)}
-              disabled={running}
-              className="rounded-lg border border-zinc-600 px-4 py-2 text-sm font-medium text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"
+              onClick={handleSubmit}
+              disabled={busy}
+              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
-              Submit
+              {submitting ? "Submitting..." : "Submit"}
             </button>
+          ) : (
+            <span className="text-xs text-zinc-500">Sign in to submit</span>
           )}
         </div>
       </div>
