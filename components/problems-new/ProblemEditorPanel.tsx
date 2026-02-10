@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 import type { ProblemSetProblem } from "@/types/problem-set";
 import type { EvaluateResponse, TestResult } from "@/types/evaluate";
 
@@ -23,34 +24,74 @@ const STATUS_LABEL: Record<TestResult["status"], string> = {
 };
 
 export function ProblemEditorPanel({ problem }: ProblemEditorPanelProps) {
+  const { user } = useAuth();
+
   const [language] = useState<string>("python");
   const [code, setCode] = useState("def solve(data):\n    pass\n");
+
+  // Run state
   const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<EvaluateResponse | null>(null);
+  const [runResult, setRunResult] = useState<EvaluateResponse | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
+
+  // Submit state
+  const [submitting, setSubmitting] = useState(false);
+  const [submitResult, setSubmitResult] = useState<EvaluateResponse | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // Which action populated the current results panel
+  const [lastAction, setLastAction] = useState<"run" | "submit" | null>(null);
+
+  // Expandable test rows
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
+
+  const callEvaluate = async (submit: boolean): Promise<EvaluateResponse> => {
+    const body = submit
+      ? { code, language, problemId: problem.id, submit: true, userId: user!.uid }
+      : { code, language, problemId: problem.id, submit: false };
+
+    const res = await fetch("/api/evaluate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error((data as { error?: string }).error ?? `Request failed (${res.status})`);
+    }
+    return data as EvaluateResponse;
+  };
 
   const handleRun = async () => {
     setRunning(true);
-    setResult(null);
+    setRunResult(null);
     setRunError(null);
+    setLastAction("run");
     setExpanded(new Set());
     try {
-      const res = await fetch("/api/evaluate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, language, problemId: problem.id, submit: false }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setRunError((data as { error?: string }).error ?? `Request failed (${res.status})`);
-        return;
-      }
-      setResult(data as EvaluateResponse);
+      const data = await callEvaluate(false);
+      setRunResult(data);
     } catch (err) {
       setRunError(err instanceof Error ? err.message : "Request failed");
     } finally {
       setRunning(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!user) return;
+    setSubmitting(true);
+    setSubmitResult(null);
+    setSubmitError(null);
+    setLastAction("submit");
+    setExpanded(new Set());
+    try {
+      const data = await callEvaluate(true);
+      setSubmitResult(data);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Request failed");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -61,6 +102,10 @@ export function ProblemEditorPanel({ problem }: ProblemEditorPanelProps) {
       return next;
     });
   };
+
+  const busy = running || submitting;
+  const activeResult = lastAction === "submit" ? submitResult : runResult;
+  const activeError = lastAction === "submit" ? submitError : runError;
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-zinc-950">
@@ -85,50 +130,102 @@ export function ProblemEditorPanel({ problem }: ProblemEditorPanelProps) {
 
       {/* Bottom panel */}
       <div className="shrink-0 border-t border-zinc-800">
-        {/* Run bar */}
-        <div className="flex items-center gap-3 border-b border-zinc-800 px-4 py-2">
+        {/* Action bar */}
+        <div className="flex items-center gap-2 border-b border-zinc-800 px-4 py-2">
+          {/* Run */}
           <button
             type="button"
             onClick={handleRun}
-            disabled={running}
+            disabled={busy}
             className="rounded-lg bg-green-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
           >
             {running ? "Running..." : "Run"}
           </button>
 
-          {result && !running && (
+          {/* Submit */}
+          {user ? (
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={busy}
+              className="rounded-lg border border-zinc-600 px-4 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"
+            >
+              {submitting ? "Submitting..." : "Submit"}
+            </button>
+          ) : (
+            <span className="text-xs text-zinc-600">Sign in to submit</span>
+          )}
+
+          {/* Inline summary for Run */}
+          {lastAction === "run" && runResult && !running && (
             <span
               className={`text-sm font-medium ${
-                result.allPassed ? "text-green-400" : "text-red-400"
+                runResult.allPassed ? "text-green-400" : "text-red-400"
               }`}
             >
-              {result.testsPassed} / {result.testsTotal} tests passed
+              {runResult.testsPassed} / {runResult.testsTotal} tests passed
             </span>
           )}
 
-          {runError && !running && (
+          {lastAction === "run" && runError && !running && (
             <span className="text-sm text-red-400">{runError}</span>
           )}
         </div>
 
-        {/* Test result rows */}
-        {running && (
-          <div className="min-h-[60px] px-4 py-3">
-            <p className="text-sm text-zinc-400">Running tests...</p>
+        {/* Submit result banner */}
+        {lastAction === "submit" && !submitting && submitResult && (
+          <div
+            className={`flex items-center gap-3 border-b border-zinc-800 px-4 py-3 ${
+              submitResult.accepted
+                ? "bg-green-900/20"
+                : "bg-red-900/20"
+            }`}
+          >
+            <span
+              className={`text-sm font-semibold ${
+                submitResult.accepted ? "text-green-400" : "text-red-400"
+              }`}
+            >
+              {submitResult.accepted ? "✓ Accepted" : "✗ Wrong Answer"}
+            </span>
+            <span className="text-sm text-zinc-400">
+              {submitResult.testsPassed} / {submitResult.testsTotal} tests passed
+            </span>
+            {submitResult.submissionId && (
+              <span className="ml-auto text-xs text-zinc-600">
+                Saved · {submitResult.submissionId.slice(0, 8)}
+              </span>
+            )}
           </div>
         )}
 
-        {!running && !result && !runError && (
+        {lastAction === "submit" && !submitting && submitError && (
+          <div className="border-b border-zinc-800 px-4 py-3">
+            <span className="text-sm text-red-400">{submitError}</span>
+          </div>
+        )}
+
+        {/* Loading states */}
+        {busy && (
+          <div className="min-h-[60px] px-4 py-3">
+            <p className="text-sm text-zinc-400">
+              {running ? "Running tests..." : "Submitting..."}
+            </p>
+          </div>
+        )}
+
+        {/* Empty state */}
+        {!busy && !activeResult && !activeError && (
           <div className="min-h-[60px] px-4 py-3">
             <p className="text-sm text-zinc-600">Run your code to see test results</p>
           </div>
         )}
 
-        {!running && result && (
-          <div className="max-h-[300px] overflow-y-auto">
-            {result.testResults.map((tr, i) => (
+        {/* Test result rows */}
+        {!busy && activeResult && (
+          <div className="max-h-[260px] overflow-y-auto">
+            {activeResult.testResults.map((tr, i) => (
               <div key={i} className="border-b border-zinc-800/50 last:border-0">
-                {/* Row header — click to expand */}
                 <button
                   type="button"
                   onClick={() => toggleRow(i)}
@@ -150,7 +247,6 @@ export function ProblemEditorPanel({ problem }: ProblemEditorPanelProps) {
                   </div>
                 </button>
 
-                {/* Expanded detail */}
                 {expanded.has(i) && (
                   <div className="border-t border-zinc-800/50 bg-zinc-900/60 px-4 py-3 font-mono text-xs">
                     {tr.status !== "pass" && (
