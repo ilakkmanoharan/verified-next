@@ -173,6 +173,21 @@ interface PartialTaskData {
   solutionLanguage: string;
 }
 
+/** Full task data after adding tests.json, reference.py, tutorial.md (Phase 10). */
+interface FullTaskData extends PartialTaskData {
+  testsJson: ParsedTestsJson;
+  referenceSolution?: string;
+  tutorialMarkdown?: string;
+}
+
+/** Parsed tests.json shape (matches Design §2 / types/problemSet.ts TestsJson). */
+interface ParsedTestsJson {
+  io_mode: string;
+  comparison: string;
+  float_tolerance?: number;
+  tests: { name: string; input: unknown; expected_output: unknown; description?: string }[];
+}
+
 /**
  * Fetch and parse metadata.json + problem.md for a single task folder.
  * Returns null if either required file is missing (logs a warning).
@@ -223,6 +238,91 @@ async function fetchTaskMetadataAndProblem(
     problemMarkdown: problemMd,
     resourceLimits: meta.resource_limits,
     solutionLanguage: meta.solution_language ?? "python",
+  };
+}
+
+/**
+ * Validate parsed tests.json has the required structure.
+ */
+function validateTestsJson(raw: unknown, taskId: string): ParsedTestsJson | null {
+  if (typeof raw !== "object" || raw === null) {
+    console.warn(`  SKIP ${taskId}: tests.json is not an object`);
+    return null;
+  }
+  const obj = raw as Record<string, unknown>;
+
+  if (typeof obj.io_mode !== "string") {
+    console.warn(`  SKIP ${taskId}: tests.json missing io_mode`);
+    return null;
+  }
+  if (typeof obj.comparison !== "string") {
+    console.warn(`  SKIP ${taskId}: tests.json missing comparison`);
+    return null;
+  }
+  if (!Array.isArray(obj.tests) || obj.tests.length === 0) {
+    console.warn(`  SKIP ${taskId}: tests.json has no tests array or is empty`);
+    return null;
+  }
+
+  for (let i = 0; i < obj.tests.length; i++) {
+    const t = obj.tests[i] as Record<string, unknown>;
+    if (typeof t.name !== "string" || t.input === undefined || t.expected_output === undefined) {
+      console.warn(`  SKIP ${taskId}: tests.json test[${i}] missing name, input, or expected_output`);
+      return null;
+    }
+  }
+
+  return {
+    io_mode: obj.io_mode,
+    comparison: obj.comparison,
+    float_tolerance: typeof obj.float_tolerance === "number" ? obj.float_tolerance : undefined,
+    tests: obj.tests as ParsedTestsJson["tests"],
+  };
+}
+
+/**
+ * Fetch tests.json (required), reference.py (optional), tutorial.md (optional)
+ * for a single task folder. Returns extras or null if tests.json is missing/invalid.
+ */
+async function fetchTaskExtras(
+  repo: string,
+  folder: TaskFolder,
+  token?: string
+): Promise<{ testsJson: ParsedTestsJson; referenceSolution?: string; tutorialMarkdown?: string } | null> {
+  const testsPath = `${folder.path}/tests.json`;
+  const refPath = `${folder.path}/reference.py`;
+  const tutorialPath = `${folder.path}/tutorial.md`;
+
+  const [testsRaw, referenceSolution, tutorialMarkdown] = await Promise.all([
+    fetchFileContentOptional(repo, testsPath, token),
+    fetchFileContentOptional(repo, refPath, token),
+    fetchFileContentOptional(repo, tutorialPath, token),
+  ]);
+
+  if (!testsRaw) {
+    console.warn(`  SKIP ${folder.taskId}: tests.json not found`);
+    return null;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(testsRaw);
+  } catch {
+    console.warn(`  SKIP ${folder.taskId}: tests.json is not valid JSON`);
+    return null;
+  }
+
+  const testsJson = validateTestsJson(parsed, folder.taskId);
+  if (!testsJson) return null;
+
+  console.log(`  tests.json: ${testsJson.tests.length} tests, comparison=${testsJson.comparison}`);
+  if (referenceSolution) console.log(`  reference.py: found`);
+  if (tutorialMarkdown) console.log(`  tutorial.md: found`);
+
+  return {
+    testsJson,
+    referenceSolution: referenceSolution ?? undefined,
+    tutorialMarkdown: tutorialMarkdown ?? undefined,
   };
 }
 
@@ -297,30 +397,41 @@ async function main() {
   const _db = initFirebase();
   console.log("\nFirebase initialized successfully.");
 
-  // Step 3: For each task folder, fetch metadata.json + problem.md
+  // Step 3: For each task folder, fetch all files and build full task data
   console.log(`\nProcessing ${taskFolders.length} tasks for set "${problemSetId}"...\n`);
 
-  const parsed: PartialTaskData[] = [];
+  const tasks: FullTaskData[] = [];
   const skippedTasks: string[] = [];
 
   for (const folder of taskFolders) {
     console.log(`[${folder.taskId}]`);
-    const data = await fetchTaskMetadataAndProblem(repo, folder, token);
-    if (data) {
-      parsed.push(data);
-      console.log(`  OK: "${data.title}" (${data.difficulty}) [${data.category.join(", ")}]`);
-    } else {
+
+    // Phase 9: metadata.json + problem.md
+    const partial = await fetchTaskMetadataAndProblem(repo, folder, token);
+    if (!partial) {
       skippedTasks.push(folder.taskId);
+      continue;
     }
+    console.log(`  metadata: "${partial.title}" (${partial.difficulty}) [${partial.category.join(", ")}]`);
+
+    // Phase 10: tests.json + reference.py + tutorial.md
+    const extras = await fetchTaskExtras(repo, folder, token);
+    if (!extras) {
+      skippedTasks.push(folder.taskId);
+      continue;
+    }
+
+    tasks.push({ ...partial, ...extras });
+    console.log(`  OK`);
   }
 
-  console.log(`\nParsed: ${parsed.length}  Skipped: ${skippedTasks.length}`);
+  console.log(`\nReady: ${tasks.length}  Skipped: ${skippedTasks.length}`);
   if (skippedTasks.length > 0) {
     console.log(`Skipped tasks: ${skippedTasks.join(", ")}`);
   }
 
-  // Phases 10-11: fetch tests.json/reference/tutorial, then upsert to Firestore
-  console.log("\n(Phases 10-11 will add tests.json/reference/tutorial parsing and Firestore upsert.)");
+  // Phase 11: upsert to Firestore
+  console.log("\n(Phase 11 will upsert to Firestore.)");
 }
 
 main().catch((e) => {
