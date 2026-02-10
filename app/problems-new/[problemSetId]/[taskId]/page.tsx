@@ -16,6 +16,7 @@ export default function ProblemNewDetailPage() {
 
   const [problem, setProblem] = useState<ProblemSetProblem | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<"problem" | "tutorial">("problem");
 
   useEffect(() => {
     if (!problemSetId || !taskId) {
@@ -62,36 +63,72 @@ export default function ProblemNewDetailPage() {
         ? "text-yellow-400"
         : "text-red-400";
 
+  const hasTutorial = !!problem.tutorialMarkdown;
+
   return (
     <div className="flex min-h-[calc(100vh-3.5rem)] flex-col bg-zinc-950 lg:flex-row">
-      {/* Left panel: problem statement */}
-      <div className="flex-1 overflow-y-auto border-b border-zinc-800 lg:max-w-[50%] lg:border-b-0 lg:border-r">
-        <div className="p-6">
-          <div className="mb-4">
-            <h1 className="text-2xl font-bold text-white">{problem.title}</h1>
-            <div className="mt-2 flex flex-wrap items-center gap-3">
-              <span className={`text-sm font-medium capitalize ${difficultyColor}`}>
-                {problem.difficulty}
-              </span>
-              {problem.category.map((cat) => (
-                <span
-                  key={cat}
-                  className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400"
-                >
-                  {cat}
-                </span>
-              ))}
-              {problem.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded bg-zinc-800/50 px-2 py-0.5 text-xs text-zinc-500"
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-          </div>
-          <MarkdownRenderer content={problem.problemMarkdown} />
+      {/* Left panel: problem statement / tutorial */}
+      <div className="flex flex-1 flex-col overflow-hidden border-b border-zinc-800 lg:max-w-[50%] lg:border-b-0 lg:border-r">
+        {/* Tabs */}
+        <div className="flex shrink-0 gap-1 border-b border-zinc-800 px-4 pt-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab("problem")}
+            className={`rounded-t px-3 py-1.5 text-sm font-medium transition-colors ${
+              activeTab === "problem"
+                ? "bg-zinc-800 text-white"
+                : "text-zinc-400 hover:text-zinc-300"
+            }`}
+          >
+            Problem
+          </button>
+          {hasTutorial && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("tutorial")}
+              className={`rounded-t px-3 py-1.5 text-sm font-medium transition-colors ${
+                activeTab === "tutorial"
+                  ? "bg-zinc-800 text-white"
+                  : "text-zinc-400 hover:text-zinc-300"
+              }`}
+            >
+              Tutorial
+            </button>
+          )}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-6">
+          {activeTab === "problem" ? (
+            <>
+              <div className="mb-4">
+                <h1 className="text-2xl font-bold text-white">{problem.title}</h1>
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <span className={`text-sm font-medium capitalize ${difficultyColor}`}>
+                    {problem.difficulty}
+                  </span>
+                  {problem.category.map((cat) => (
+                    <span
+                      key={cat}
+                      className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400"
+                    >
+                      {cat}
+                    </span>
+                  ))}
+                  {problem.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded bg-zinc-800/50 px-2 py-0.5 text-xs text-zinc-500"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <MarkdownRenderer content={problem.problemMarkdown} />
+            </>
+          ) : (
+            <MarkdownRenderer content={problem.tutorialMarkdown!} />
+          )}
         </div>
       </div>
 
