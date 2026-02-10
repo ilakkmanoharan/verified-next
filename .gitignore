@@ -16,6 +16,7 @@
 
 # project
 /private
+!/private/scripts
 
 # misc
 .DS_Store
