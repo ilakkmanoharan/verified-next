@@ -121,6 +121,69 @@ export async function createProblemSetSubmission(
   return docRef.id;
 }
 
+// ─── problems-solved data layer ──────────────────────────────────────────────
+
+/** A deduplicated, enriched record representing one problem the user has solved. */
+export interface SolvedProblem {
+  problemId: string;
+  problemSetId: string;
+  taskId: string;
+  title: string;
+  difficulty: ProblemSetProblem["difficulty"];
+  category: string[];
+  /** Route to the problem detail page */
+  href: string;
+}
+
+/**
+ * Returns the unique set of problems a user has solved (accepted submission),
+ * enriched with title, difficulty, and category from problemSetProblems.
+ *
+ * Steps:
+ *   1. Fetch accepted submissions (ordered by submittedAt desc, limit 200).
+ *   2. Dedupe by problemId — keeps the most recent accepted submission per problem.
+ *   3. Fetch the corresponding problemSetProblem docs in parallel.
+ *   4. Join and return, sorted by title. Problems deleted from Firestore are skipped.
+ */
+export async function getSolvedProblems(userId: string): Promise<SolvedProblem[]> {
+  const submissions = await getAcceptedSubmissionsForUser(userId);
+
+  // Dedupe: submissions are newest-first; first occurrence per problemId wins.
+  const seen = new Set<string>();
+  const unique = submissions.filter((s) => {
+    if (seen.has(s.problemId)) return false;
+    seen.add(s.problemId);
+    return true;
+  });
+
+  if (unique.length === 0) return [];
+
+  // Fetch all problem docs in parallel.
+  const problemDocs = await Promise.all(
+    unique.map((s) => getProblemSetProblemDoc(s.problemId))
+  );
+
+  // Join and build result list.
+  const result: SolvedProblem[] = [];
+  for (let i = 0; i < unique.length; i++) {
+    const sub = unique[i];
+    const problem = problemDocs[i];
+    if (!problem) continue; // problem was deleted from Firestore; skip
+    result.push({
+      problemId: sub.problemId,
+      problemSetId: sub.problemSetId,
+      taskId: sub.taskId,
+      title: problem.title,
+      difficulty: problem.difficulty,
+      category: problem.category,
+      href: `/problems-new/${sub.problemSetId}/${sub.taskId}`,
+    });
+  }
+
+  result.sort((a, b) => a.title.localeCompare(b.title));
+  return result;
+}
+
 /** Get a user's accepted submissions for the "Problems solved" profile section. */
 export async function getAcceptedSubmissionsForUser(
   userId: string
