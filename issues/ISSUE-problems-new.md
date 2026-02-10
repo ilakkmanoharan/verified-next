@@ -72,3 +72,5 @@ Add a new dashboard tab **"Problems (new)"** (`problems-new`) after the **Projec
 - **Spec (task layout, tests.json, evaluation):** `private/general-prep/prep.md`
 - **Source repo:** https://github.com/ilakkmanoharan/patterns-and-algorithms (e.g. `problems/problem-sets1/fast-slow-duplicate/`)
 - **Existing:** `DashboardTabs.tsx`, `DashboardLayout.tsx`, `app/profile/[userId]/page.tsx`, `lib/firebase/firestore.ts`, `app/api/run/route.ts`
+
+<!-- issue: https://github.com/ilakkmanoharan/verified-next/issues/9 -->
