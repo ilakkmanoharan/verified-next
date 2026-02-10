@@ -7,8 +7,8 @@
  * Design: §5.2 Test runner (private/model-eval/task_feb9/DESIGN-problems-new.md)
  *
  * Phase 12: load problem + validate testsJson.
- * Phase 13: run code per test via Piston (this phase).
- * Phase 14: compare output (exact / float_tolerance / unordered).
+ * Phase 13: run code per test via Piston.
+ * Phase 14: compare output (exact / float_tolerance / unordered) (this phase).
  * Phase 15: Submit flow — persist submission when submit === true.
  */
 
@@ -124,13 +124,125 @@ async function runWithPiston(
   return { stdout, stderr, exitCode, signal, timedOut, executionTimeMs };
 }
 
-// ─── Per-test runner (Phase 13 — capture only, no comparison yet) ─────────────
+// ─── Comparison logic (Phase 14) ─────────────────────────────────────────────
+
+/** Recursive deep equality for JSON-serialisable values. */
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a === null || b === null) return a === b;
+  if (typeof a !== typeof b) return false;
+
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false;
+    return a.every((item, i) => deepEqual(item, b[i]));
+  }
+  if (Array.isArray(a) || Array.isArray(b)) return false;
+
+  if (typeof a === "object" && typeof b === "object") {
+    const keysA = Object.keys(a as object).sort();
+    const keysB = Object.keys(b as object).sort();
+    if (!deepEqual(keysA, keysB)) return false;
+    return keysA.every((k) =>
+      deepEqual(
+        (a as Record<string, unknown>)[k],
+        (b as Record<string, unknown>)[k]
+      )
+    );
+  }
+  return false;
+}
+
+/**
+ * Numeric-tolerance comparison for floats, arrays of floats, or nested
+ * structures mixing numbers and other JSON values.
+ * Falls back to deepEqual for non-numeric values.
+ */
+function floatEqual(a: unknown, b: unknown, tolerance: number): boolean {
+  if (typeof a === "number" && typeof b === "number") {
+    return Math.abs(a - b) <= tolerance;
+  }
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false;
+    return a.every((item, i) => floatEqual(item, b[i], tolerance));
+  }
+  if (
+    typeof a === "object" && a !== null &&
+    typeof b === "object" && b !== null &&
+    !Array.isArray(a) && !Array.isArray(b)
+  ) {
+    const keysA = Object.keys(a).sort();
+    const keysB = Object.keys(b).sort();
+    if (!deepEqual(keysA, keysB)) return false;
+    return keysA.every((k) =>
+      floatEqual(
+        (a as Record<string, unknown>)[k],
+        (b as Record<string, unknown>)[k],
+        tolerance
+      )
+    );
+  }
+  return deepEqual(a, b);
+}
+
+/**
+ * Recursively sort all arrays within a value by their canonical JSON
+ * representation. Used to normalise order before an exact comparison.
+ */
+function canonicalSort(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    const sorted = value.map(canonicalSort);
+    return sorted.sort((x, y) =>
+      JSON.stringify(x).localeCompare(JSON.stringify(y))
+    );
+  }
+  if (typeof value === "object" && value !== null) {
+    const result: Record<string, unknown> = {};
+    for (const k of Object.keys(value as object)) {
+      result[k] = canonicalSort((value as Record<string, unknown>)[k]);
+    }
+    return result;
+  }
+  return value;
+}
+
+/**
+ * Compare actual vs expected using the comparison mode from testsJson.
+ * Returns { pass: true } or { pass: false, errorMessage }.
+ */
+function compareOutput(
+  actual: unknown,
+  expected: unknown,
+  comparison: TestsJson["comparison"],
+  floatTolerance: number | undefined
+): { pass: boolean; errorMessage?: string } {
+  let pass = false;
+
+  if (comparison === "exact") {
+    pass = deepEqual(actual, expected);
+  } else if (comparison === "float_tolerance") {
+    const tol = floatTolerance ?? 1e-9;
+    pass = floatEqual(actual, expected, tol);
+  } else {
+    // "unordered" — normalise array order then exact-compare
+    pass = deepEqual(canonicalSort(actual), canonicalSort(expected));
+  }
+
+  if (pass) return { pass: true };
+  return {
+    pass: false,
+    errorMessage: `Expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`,
+  };
+}
+
+// ─── Per-test runner ──────────────────────────────────────────────────────────
 
 async function runTest(
   code: string,
   language: string,
   test: TestCase,
-  timeoutMs: number
+  timeoutMs: number,
+  comparison: TestsJson["comparison"],
+  floatTolerance: number | undefined
 ): Promise<TestResult> {
   const stdin = JSON.stringify(test.input);
 
@@ -188,18 +300,26 @@ async function runTest(
     };
   }
 
-  // Execution succeeded — status is "fail" until Phase 14 adds comparison
+  // Execution succeeded — compare actual to expected
+  const { pass, errorMessage } = compareOutput(
+    actual,
+    test.expected_output,
+    comparison,
+    floatTolerance
+  );
+
   return {
     name: test.name,
-    status: "fail",
+    status: pass ? "pass" : "fail",
     expected: test.expected_output,
     actual,
     executionTimeMs,
+    ...(errorMessage !== undefined && { errorMessage }),
   };
 }
 
 /**
- * Run all tests sequentially and return raw results (no comparison yet).
+ * Run all tests sequentially, execute + compare each, return results.
  */
 async function runAllTests(
   code: string,
@@ -212,7 +332,14 @@ async function runAllTests(
   const results: TestResult[] = [];
 
   for (const test of testsJson.tests) {
-    const result = await runTest(preparedCode, language, test, timeoutMs);
+    const result = await runTest(
+      preparedCode,
+      language,
+      test,
+      timeoutMs,
+      testsJson.comparison,
+      testsJson.float_tolerance
+    );
     results.push(result);
   }
   return results;
@@ -338,10 +465,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: `Evaluation failed: ${msg}` }, { status: 500 });
   }
 
-  // ── Phase 14 will replace this aggregate with real comparison ──
   const testsTotal = testResults.length;
-  const testsPassed = 0; // comparison not yet implemented
-  const allPassed = false;
+  const testsPassed = testResults.filter((r) => r.status === "pass").length;
+  const allPassed = testsPassed === testsTotal;
 
   const response: EvaluateResponse = {
     allPassed,
