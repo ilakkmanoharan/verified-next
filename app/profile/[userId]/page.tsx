@@ -3,9 +3,17 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Image from "next/image";
+import Link from "next/link";
 import { getProfileDoc, getUserDoc } from "@/lib/firebase/firestore";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Profile } from "@/types/profile";
+import type { SolvedProblem } from "@/lib/firebase/firestore-problem-sets";
+
+const DIFFICULTY_BADGE: Record<string, string> = {
+  easy: "text-green-400 bg-green-400/10",
+  medium: "text-yellow-400 bg-yellow-400/10",
+  hard: "text-red-400 bg-red-400/10",
+};
 
 export default function PublicProfilePage() {
   const params = useParams();
@@ -17,6 +25,8 @@ export default function PublicProfilePage() {
   const [loading, setLoading] = useState(true);
 
   const isOwnProfile = currentUser?.uid === userId;
+  const [solved, setSolved] = useState<SolvedProblem[]>([]);
+  const [solvedLoading, setSolvedLoading] = useState(true);
 
   useEffect(() => {
     if (!userId) {
@@ -56,6 +66,29 @@ export default function PublicProfilePage() {
       cancelled = true;
     };
   }, [userId, isOwnProfile]);
+
+  // Fetch solved problems once the profile is confirmed visible
+  useEffect(() => {
+    if (!userId || !profile || profile === "private") {
+      setSolvedLoading(false);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/profile/solved-problems?userId=${encodeURIComponent(userId)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled) setSolved(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setSolved([]);
+      })
+      .finally(() => {
+        if (!cancelled) setSolvedLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, profile]);
 
   if (loading) {
     return (
@@ -226,6 +259,45 @@ export default function PublicProfilePage() {
                 Portfolio
               </a>
             )}
+          </div>
+        </section>
+      )}
+
+      {/* Problems solved */}
+      {!solvedLoading && solved.length > 0 && (
+        <section className="mt-8">
+          <div className="mb-3 flex items-baseline gap-2">
+            <h2 className="text-lg font-semibold text-white">Problems solved</h2>
+            <span className="text-sm text-zinc-500">{solved.length}</span>
+          </div>
+          <div className="overflow-hidden rounded-xl border border-zinc-800">
+            {solved.map((p) => (
+              <div
+                key={p.problemId}
+                className="flex items-center justify-between border-b border-zinc-800/50 px-4 py-3 last:border-0 hover:bg-zinc-800/30"
+              >
+                <div className="min-w-0 flex-1">
+                  <Link
+                    href={p.href}
+                    className="text-sm font-medium text-blue-400 hover:text-blue-300 hover:underline"
+                  >
+                    {p.title}
+                  </Link>
+                  {p.category.length > 0 && (
+                    <p className="mt-0.5 text-xs text-zinc-500">
+                      {p.category.join(" · ")}
+                    </p>
+                  )}
+                </div>
+                <span
+                  className={`ml-4 shrink-0 rounded px-2 py-0.5 text-xs font-medium capitalize ${
+                    DIFFICULTY_BADGE[p.difficulty] ?? "text-zinc-400 bg-zinc-400/10"
+                  }`}
+                >
+                  {p.difficulty}
+                </span>
+              </div>
+            ))}
           </div>
         </section>
       )}
