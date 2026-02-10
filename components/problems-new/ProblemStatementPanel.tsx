@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import type { ProblemSetProblem } from "@/types/problem-set";
@@ -21,7 +22,12 @@ function difficultyClass(d: string): string {
   }
 }
 
+type Tab = "problem" | "tutorial";
+
 export function ProblemStatementPanel({ problem }: ProblemStatementPanelProps) {
+  const hasTutorial = Boolean(problem.tutorialMarkdown?.trim());
+  const [activeTab, setActiveTab] = useState<Tab>("problem");
+
   return (
     <div className="flex h-full flex-col overflow-hidden bg-zinc-950">
       {/* Breadcrumb */}
@@ -35,36 +41,75 @@ export function ProblemStatementPanel({ problem }: ProblemStatementPanelProps) {
         <span className="text-white">{problem.title}</span>
       </div>
 
+      {/* Tab bar */}
+      <nav
+        className="flex shrink-0 gap-1 border-b border-zinc-800 px-2"
+        aria-label="Problem tabs"
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab("problem")}
+          className={`border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
+            activeTab === "problem"
+              ? "border-blue-500 text-white"
+              : "border-transparent text-zinc-400 hover:text-zinc-300"
+          }`}
+        >
+          Problem
+        </button>
+        {hasTutorial && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("tutorial")}
+            className={`border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
+              activeTab === "tutorial"
+                ? "border-blue-500 text-white"
+                : "border-transparent text-zinc-400 hover:text-zinc-300"
+            }`}
+          >
+            Tutorial
+          </button>
+        )}
+      </nav>
+
       {/* Scrollable content */}
       <div className="flex-1 overflow-y-auto p-6">
-        {/* Title + difficulty */}
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-xl font-semibold text-white">{problem.title}</h1>
-          <span
-            className={`rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${difficultyClass(problem.difficulty)}`}
-          >
-            {problem.difficulty}
-          </span>
-        </div>
-
-        {/* Category tags */}
-        {problem.category.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {problem.category.map((cat) => (
+        {activeTab === "problem" && (
+          <>
+            {/* Title + difficulty */}
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-xl font-semibold text-white">{problem.title}</h1>
               <span
-                key={cat}
-                className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300"
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${difficultyClass(problem.difficulty)}`}
               >
-                {cat}
+                {problem.difficulty}
               </span>
-            ))}
-          </div>
+            </div>
+
+            {/* Category tags */}
+            {problem.category.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {problem.category.map((cat) => (
+                  <span
+                    key={cat}
+                    className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300"
+                  >
+                    {cat}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Problem statement */}
+            <div className="mt-6">
+              <MarkdownRenderer markdown={problem.problemMarkdown} />
+            </div>
+          </>
         )}
 
-        {/* Problem statement */}
-        <div className="mt-6">
-          <MarkdownRenderer markdown={problem.problemMarkdown} />
-        </div>
+        {activeTab === "tutorial" && hasTutorial && (
+          <MarkdownRenderer markdown={problem.tutorialMarkdown!} />
+        )}
       </div>
     </div>
   );
