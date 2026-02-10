@@ -20,6 +20,7 @@ import * as admin from "firebase-admin";
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
+import type { TestsJson } from "../../types/evaluate";
 
 // ─── Env ────────────────────────────────────────────────────────────────────
 
@@ -294,14 +295,62 @@ export function buildPartialDoc(
   };
 }
 
+// ─── tests.json parsing (Phase 10) ───────────────────────────────────────────
+
 /**
- * For a single task folder, fetch metadata.json and problem.md, then build and
- * return the partial document.  Returns null if a required file is missing or invalid.
+ * Parse and validate raw tests.json content.
+ * Required fields: io_mode, comparison (exact|float_tolerance|unordered), tests[].
+ * Returns null and logs a warning when structure is invalid.
+ */
+export function parseTestsJson(raw: unknown, taskId: string): TestsJson | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    console.warn(`  [skip] ${taskId}: tests.json is not a JSON object`);
+    return null;
+  }
+  const t = raw as Record<string, unknown>;
+
+  if (!t.io_mode) {
+    console.warn(`  [skip] ${taskId}: tests.json missing required field "io_mode"`);
+    return null;
+  }
+
+  const validComparisons = ["exact", "float_tolerance", "unordered"];
+  if (!t.comparison || !validComparisons.includes(t.comparison as string)) {
+    console.warn(
+      `  [skip] ${taskId}: tests.json "comparison" must be one of ${validComparisons.join(", ")}, got "${t.comparison}"`
+    );
+    return null;
+  }
+
+  if (!Array.isArray(t.tests) || t.tests.length === 0) {
+    console.warn(`  [skip] ${taskId}: tests.json "tests" must be a non-empty array`);
+    return null;
+  }
+
+  return t as unknown as TestsJson;
+}
+
+// ─── Full problem document (Phase 10) ────────────────────────────────────────
+
+/** Complete Firestore document built from all task files. Used by Phase 11 upsert. */
+export interface FullProblemDoc extends PartialProblemDoc {
+  /** Parsed tests.json — required; task is skipped if absent or invalid. */
+  testsJson: TestsJson;
+  /** Content of reference.py — optional. */
+  referenceSolution?: string;
+  /** Content of tutorial.md — optional. */
+  tutorialMarkdown?: string;
+}
+
+/**
+ * For a single task folder, fetch all five files, parse/validate the required
+ * ones, and return a FullProblemDoc.  Returns null if any required file is
+ * missing or invalid (metadata.json, problem.md, tests.json).
  */
 export async function fetchTaskFiles(
   repo: string,
   taskFolder: GitHubEntry
-): Promise<PartialProblemDoc | null> {
+): Promise<FullProblemDoc | null> {
   const taskId = taskFolder.name;
   const base = taskFolder.path; // e.g. "problems/problem-sets1/fast-slow-duplicate"
 
@@ -313,7 +362,6 @@ export async function fetchTaskFiles(
     console.warn(`  [skip] ${taskId}: metadata.json not found`);
     return null;
   }
-
   let metaParsed: unknown;
   try {
     metaParsed = JSON.parse(metaRaw);
@@ -321,7 +369,6 @@ export async function fetchTaskFiles(
     console.warn(`  [skip] ${taskId}: metadata.json is not valid JSON`);
     return null;
   }
-
   const meta = parseMetadata(metaParsed, taskId);
   if (!meta) return null;
 
@@ -332,9 +379,43 @@ export async function fetchTaskFiles(
     return null;
   }
 
-  const doc = buildPartialDoc(taskId, meta, problemMarkdown);
+  // Fetch tests.json (required)
+  const testsRaw = await fetchFileContent(repo, `${base}/tests.json`);
+  if (testsRaw === null) {
+    console.warn(`  [skip] ${taskId}: tests.json not found`);
+    return null;
+  }
+  let testsParsed: unknown;
+  try {
+    testsParsed = JSON.parse(testsRaw);
+  } catch {
+    console.warn(`  [skip] ${taskId}: tests.json is not valid JSON`);
+    return null;
+  }
+  const testsJson = parseTestsJson(testsParsed, taskId);
+  if (!testsJson) return null;
+
+  // Fetch reference.py (optional)
+  const referenceSolution =
+    (await fetchFileContent(repo, `${base}/reference.py`)) ?? undefined;
+
+  // Fetch tutorial.md (optional)
+  const tutorialMarkdown =
+    (await fetchFileContent(repo, `${base}/tutorial.md`)) ?? undefined;
+
+  const partial = buildPartialDoc(taskId, meta, problemMarkdown);
+  const doc: FullProblemDoc = {
+    ...partial,
+    testsJson,
+    ...(referenceSolution !== undefined && { referenceSolution }),
+    ...(tutorialMarkdown !== undefined && { tutorialMarkdown }),
+  };
+
   console.log(
-    `  [ok]   ${taskId}: "${doc.title}" | ${doc.difficulty} | ${doc.category.join(", ") || "(no category)"}`
+    `  [ok]   ${taskId}: "${doc.title}" | ${doc.difficulty} | ` +
+      `${doc.category.join(", ") || "(no category)"} | ` +
+      `${testsJson.tests.length} test(s) | ` +
+      `ref: ${referenceSolution ? "yes" : "no"} | tutorial: ${tutorialMarkdown ? "yes" : "no"}`
   );
   return doc;
 }
@@ -370,14 +451,16 @@ async function main(): Promise<void> {
       ":"
   );
 
-  const partialDocs: PartialProblemDoc[] = [];
+  const fullDocs: FullProblemDoc[] = [];
   for (const folder of taskFolders) {
     const doc = await fetchTaskFiles(GITHUB_REPO, folder);
-    if (doc) partialDocs.push(doc);
+    if (doc) fullDocs.push(doc);
   }
 
+  const skippedTasks = taskFolders.length - fullDocs.length;
   console.log(
-    `\nParsed ${partialDocs.length}/${taskFolders.length} task(s) successfully.`
+    `\nParsed ${fullDocs.length}/${taskFolders.length} task(s) successfully` +
+      (skippedTasks > 0 ? ` (${skippedTasks} skipped).` : ".")
   );
 }
 
