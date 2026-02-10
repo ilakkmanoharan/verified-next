@@ -1,0 +1,186 @@
+"use client";
+
+import { useState } from "react";
+import type { ProblemSetProblem } from "@/types/problem-set";
+import type { EvaluateResponse, TestResult } from "@/types/evaluate";
+
+interface ProblemEditorPanelProps {
+  problem: ProblemSetProblem & { id: string };
+}
+
+const STATUS_STYLE: Record<TestResult["status"], string> = {
+  pass: "text-green-400",
+  fail: "text-red-400",
+  timeout: "text-yellow-400",
+  runtime_error: "text-orange-400",
+};
+
+const STATUS_LABEL: Record<TestResult["status"], string> = {
+  pass: "Pass",
+  fail: "Fail",
+  timeout: "Timeout",
+  runtime_error: "Error",
+};
+
+export function ProblemEditorPanel({ problem }: ProblemEditorPanelProps) {
+  const [language] = useState<string>("python");
+  const [code, setCode] = useState("def solve(data):\n    pass\n");
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<EvaluateResponse | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+
+  const handleRun = async () => {
+    setRunning(true);
+    setResult(null);
+    setRunError(null);
+    setExpanded(new Set());
+    try {
+      const res = await fetch("/api/evaluate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, language, problemId: problem.id, submit: false }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setRunError((data as { error?: string }).error ?? `Request failed (${res.status})`);
+        return;
+      }
+      setResult(data as EvaluateResponse);
+    } catch (err) {
+      setRunError(err instanceof Error ? err.message : "Request failed");
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const toggleRow = (i: number) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i); else next.add(i);
+      return next;
+    });
+  };
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-zinc-950">
+      {/* Toolbar */}
+      <div className="flex shrink-0 items-center justify-between border-b border-zinc-800 px-4 py-2">
+        <span className="text-sm font-medium text-zinc-300">Code</span>
+        <span className="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-sm text-zinc-300">
+          Python
+        </span>
+      </div>
+
+      {/* Editor */}
+      <div className="min-h-[240px] flex-1 overflow-hidden">
+        <textarea
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          spellCheck={false}
+          className="h-full min-h-[240px] w-full resize-none border-0 bg-zinc-900 p-4 font-mono text-sm leading-relaxed text-zinc-200 focus:outline-none focus:ring-0"
+          placeholder="Write your solution here..."
+        />
+      </div>
+
+      {/* Bottom panel */}
+      <div className="shrink-0 border-t border-zinc-800">
+        {/* Run bar */}
+        <div className="flex items-center gap-3 border-b border-zinc-800 px-4 py-2">
+          <button
+            type="button"
+            onClick={handleRun}
+            disabled={running}
+            className="rounded-lg bg-green-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+          >
+            {running ? "Running..." : "Run"}
+          </button>
+
+          {result && !running && (
+            <span
+              className={`text-sm font-medium ${
+                result.allPassed ? "text-green-400" : "text-red-400"
+              }`}
+            >
+              {result.testsPassed} / {result.testsTotal} tests passed
+            </span>
+          )}
+
+          {runError && !running && (
+            <span className="text-sm text-red-400">{runError}</span>
+          )}
+        </div>
+
+        {/* Test result rows */}
+        {running && (
+          <div className="min-h-[60px] px-4 py-3">
+            <p className="text-sm text-zinc-400">Running tests...</p>
+          </div>
+        )}
+
+        {!running && !result && !runError && (
+          <div className="min-h-[60px] px-4 py-3">
+            <p className="text-sm text-zinc-600">Run your code to see test results</p>
+          </div>
+        )}
+
+        {!running && result && (
+          <div className="max-h-[300px] overflow-y-auto">
+            {result.testResults.map((tr, i) => (
+              <div key={i} className="border-b border-zinc-800/50 last:border-0">
+                {/* Row header — click to expand */}
+                <button
+                  type="button"
+                  onClick={() => toggleRow(i)}
+                  className="flex w-full items-center justify-between px-4 py-2 text-left transition-colors hover:bg-zinc-800/40"
+                >
+                  <span className="text-sm text-zinc-300">{tr.name}</span>
+                  <div className="flex items-center gap-2">
+                    {tr.executionTimeMs !== undefined && (
+                      <span className="text-xs text-zinc-600">{tr.executionTimeMs}ms</span>
+                    )}
+                    <span
+                      className={`text-xs font-semibold ${STATUS_STYLE[tr.status] ?? "text-zinc-400"}`}
+                    >
+                      {STATUS_LABEL[tr.status] ?? tr.status}
+                    </span>
+                    <span className="text-xs text-zinc-600">
+                      {expanded.has(i) ? "▲" : "▼"}
+                    </span>
+                  </div>
+                </button>
+
+                {/* Expanded detail */}
+                {expanded.has(i) && (
+                  <div className="border-t border-zinc-800/50 bg-zinc-900/60 px-4 py-3 font-mono text-xs">
+                    {tr.status !== "pass" && (
+                      <>
+                        <div className="mb-1">
+                          <span className="text-zinc-500">Expected: </span>
+                          <span className="text-green-300">{JSON.stringify(tr.expected)}</span>
+                        </div>
+                        <div className="mb-1">
+                          <span className="text-zinc-500">Actual:   </span>
+                          <span className="text-red-300">{JSON.stringify(tr.actual)}</span>
+                        </div>
+                      </>
+                    )}
+                    {tr.errorMessage && (
+                      <div>
+                        <span className="text-zinc-500">Error: </span>
+                        <span className="text-orange-300">{tr.errorMessage}</span>
+                      </div>
+                    )}
+                    {tr.status === "pass" && !tr.errorMessage && (
+                      <span className="text-green-400">✓ Test passed</span>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

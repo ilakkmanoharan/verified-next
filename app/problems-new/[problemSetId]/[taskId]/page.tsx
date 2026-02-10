@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getProblemSetProblemDoc } from "@/lib/firebase/firestore-problem-sets";
 import { ProblemStatementPanel } from "@/components/problems-new/ProblemStatementPanel";
+import { ProblemEditorPanel } from "@/components/problems-new/ProblemEditorPanel";
 import type { ProblemSetProblem } from "@/types/problem-set";
 
 export default function ProblemNewDetailPage() {
@@ -70,11 +71,9 @@ export default function ProblemNewDetailPage() {
         <ProblemStatementPanel problem={problem} />
       </div>
 
-      {/* Right panel: editor placeholder (Phase 19) */}
+      {/* Right panel: code editor and Run */}
       <div className="flex-1 lg:max-w-[50%]">
-        <div className="flex h-full min-h-[40vh] items-center justify-center text-sm text-zinc-600">
-          Code editor — coming soon
-        </div>
+        <ProblemEditorPanel problem={problem} />
       </div>
     </div>
   );
