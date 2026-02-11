@@ -539,6 +539,13 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
         return;
       }
 
+      // Toggle sidebar: Ctrl+B (or Cmd+B on Mac)
+      if ((e.ctrlKey || e.metaKey) && e.key === "b") {
+        e.preventDefault();
+        setSidebarOpen((prev) => !prev);
+        return;
+      }
+
       // Delete or Backspace key
       if ((e.key === "Delete" || e.key === "Backspace") && selectedElementId) {
         // Prevent default browser behavior (e.g., navigate back)
@@ -721,6 +728,25 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
         {/* Left Sidebar */}
         {sidebarOpen && (
           <div className="flex w-64 flex-col border-r border-zinc-800 bg-zinc-900">
+            {/* Sidebar Header with Collapse Button */}
+            <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2">
+              <span className="text-xs font-semibold uppercase text-zinc-500">Sidebar</span>
+              <button
+                onClick={() => setSidebarOpen(false)}
+                className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                title={`Collapse sidebar (${navigator.platform.includes("Mac") ? "⌘B" : "Ctrl+B"})`}
+              >
+                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M11 19l-7-7 7-7m8 14l-7-7 7-7"
+                  />
+                </svg>
+              </button>
+            </div>
+
             {/* Sidebar Tabs */}
             <div className="flex border-b border-zinc-800">
               {(["elements", "text", "uploads", "tools"] as const).map((tab) => (
@@ -1049,8 +1075,16 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
           <button
             onClick={() => setSidebarOpen(true)}
             className="flex w-12 items-center justify-center border-r border-zinc-800 bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+            title={`Expand sidebar (${navigator.platform.includes("Mac") ? "⌘B" : "Ctrl+B"})`}
           >
-            →
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M13 5l7 7-7 7M5 5l7 7-7 7"
+              />
+            </svg>
           </button>
         )}
 
