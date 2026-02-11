@@ -25,6 +25,65 @@ interface Props {
 }
 
 // ---------------------------------------------------------------------------
+// Resize math — given which handle (0–7, clockwise from top-left) was dragged
+// and the mouse displacement (dx, dy), compute the new x/y/width/height.
+// ---------------------------------------------------------------------------
+
+const MIN_W = 20;
+const MIN_H = 4;
+
+function computeResize(
+  handleIndex: number,
+  dx: number,
+  dy: number,
+  startX: number,
+  startY: number,
+  startW: number,
+  startH: number,
+): { x: number; y: number; width: number; height: number } {
+  let x = startX, y = startY, w = startW, h = startH;
+
+  switch (handleIndex) {
+    case 0: // top-left: x+y anchor, resizes w+h
+      w = Math.max(startW - dx, MIN_W);
+      h = Math.max(startH - dy, MIN_H);
+      x = startX + startW - w;
+      y = startY + startH - h;
+      break;
+    case 1: // top-mid: y anchor only
+      h = Math.max(startH - dy, MIN_H);
+      y = startY + startH - h;
+      break;
+    case 2: // top-right: y anchor, x grows right
+      w = Math.max(startW + dx, MIN_W);
+      h = Math.max(startH - dy, MIN_H);
+      y = startY + startH - h;
+      break;
+    case 3: // mid-right: only width
+      w = Math.max(startW + dx, MIN_W);
+      break;
+    case 4: // bottom-right: width + height
+      w = Math.max(startW + dx, MIN_W);
+      h = Math.max(startH + dy, MIN_H);
+      break;
+    case 5: // bottom-mid: only height
+      h = Math.max(startH + dy, MIN_H);
+      break;
+    case 6: // bottom-left: x anchor, height grows down
+      w = Math.max(startW - dx, MIN_W);
+      h = Math.max(startH + dy, MIN_H);
+      x = startX + startW - w;
+      break;
+    case 7: // mid-left: only x+width
+      w = Math.max(startW - dx, MIN_W);
+      x = startX + startW - w;
+      break;
+  }
+
+  return { x, y, width: w, height: h };
+}
+
+// ---------------------------------------------------------------------------
 // PhaseCanvas
 // ---------------------------------------------------------------------------
 
@@ -90,7 +149,8 @@ export function PhaseCanvas({
   }, [selectedId, deleteElement]);
 
   // ---------------------------------------------------------------------------
-  // Drag — attached to window so movement/release outside the canvas works
+  // Drag and resize — attached to window so movement/release outside the
+  // canvas bounds works correctly.
   // ---------------------------------------------------------------------------
 
   const dragging = useRef<{
@@ -101,6 +161,17 @@ export function PhaseCanvas({
     startY: number;
   } | null>(null);
 
+  const resizing = useRef<{
+    id: string;
+    handleIndex: number;
+    startMouseX: number;
+    startMouseY: number;
+    startX: number;
+    startY: number;
+    startWidth: number;
+    startHeight: number;
+  } | null>(null);
+
   // Always-fresh refs so the window listeners never close over stale callbacks.
   const updateElementRef = useRef(updateElement);
   const onSaveRef = useRef(onSave);
@@ -109,17 +180,28 @@ export function PhaseCanvas({
 
   useEffect(() => {
     function handleMouseMove(e: MouseEvent) {
-      if (!dragging.current) return;
-      const dx = e.clientX - dragging.current.startMouseX;
-      const dy = e.clientY - dragging.current.startMouseY;
-      updateElementRef.current(dragging.current.id, {
-        x: dragging.current.startX + dx,
-        y: dragging.current.startY + dy,
-      } as Partial<CanvasElement>);
+      if (dragging.current) {
+        const dx = e.clientX - dragging.current.startMouseX;
+        const dy = e.clientY - dragging.current.startMouseY;
+        updateElementRef.current(dragging.current.id, {
+          x: dragging.current.startX + dx,
+          y: dragging.current.startY + dy,
+        } as Partial<CanvasElement>);
+      } else if (resizing.current) {
+        const r = resizing.current;
+        const dx = e.clientX - r.startMouseX;
+        const dy = e.clientY - r.startMouseY;
+        const patch = computeResize(
+          r.handleIndex, dx, dy,
+          r.startX, r.startY, r.startWidth, r.startHeight,
+        );
+        updateElementRef.current(r.id, patch as Partial<CanvasElement>);
+      }
     }
     function handleMouseUp() {
-      if (dragging.current) {
+      if (dragging.current || resizing.current) {
         dragging.current = null;
+        resizing.current = null;
         onSaveRef.current();
       }
     }
@@ -141,6 +223,23 @@ export function PhaseCanvas({
         startMouseY: e.clientY,
         startX: el.x,
         startY: el.y,
+      };
+    },
+    []
+  );
+
+  const handleResizeMouseDown = useCallback(
+    (e: React.MouseEvent, el: CanvasElement, handleIndex: number) => {
+      // stopPropagation in the handle div prevents drag from also starting.
+      resizing.current = {
+        id: el.id,
+        handleIndex,
+        startMouseX: e.clientX,
+        startMouseY: e.clientY,
+        startX: el.x,
+        startY: el.y,
+        startWidth: el.width,
+        startHeight: el.height,
       };
     },
     []
@@ -185,6 +284,7 @@ export function PhaseCanvas({
                 selected={isSelected}
                 onMouseDown={(e) => handleElementMouseDown(e, el)}
                 onDelete={() => deleteElement(el.id)}
+                onHandleMouseDown={(e, idx) => handleResizeMouseDown(e, el, idx)}
               />
             );
           }
@@ -196,6 +296,7 @@ export function PhaseCanvas({
                 selected={isSelected}
                 onMouseDown={(e) => handleElementMouseDown(e, el)}
                 onDelete={() => deleteElement(el.id)}
+                onHandleMouseDown={(e, idx) => handleResizeMouseDown(e, el, idx)}
                 onChange={(text) =>
                   updateElement(el.id, { text } as Partial<CanvasElement>)
                 }
@@ -209,6 +310,7 @@ export function PhaseCanvas({
               selected={isSelected}
               onMouseDown={(e) => handleElementMouseDown(e, el)}
               onDelete={() => deleteElement(el.id)}
+              onHandleMouseDown={(e, idx) => handleResizeMouseDown(e, el, idx)}
             />
           );
         })}
@@ -217,7 +319,7 @@ export function PhaseCanvas({
       {/* Selection hint */}
       {selectedId && (
         <p className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-lg bg-zinc-800/90 px-3 py-1.5 text-xs text-zinc-400">
-          Drag to move · Delete/Backspace to remove · click canvas to deselect
+          Drag to move · Drag handles to resize · Delete/Backspace to remove
         </p>
       )}
     </div>
@@ -233,9 +335,10 @@ interface ShapeViewProps {
   selected: boolean;
   onMouseDown: (e: React.MouseEvent) => void;
   onDelete: () => void;
+  onHandleMouseDown: (e: React.MouseEvent, handleIndex: number) => void;
 }
 
-function ShapeElementView({ element, selected, onMouseDown, onDelete }: ShapeViewProps) {
+function ShapeElementView({ element, selected, onMouseDown, onDelete, onHandleMouseDown }: ShapeViewProps) {
   const { x, y, width, height, shapeKind, fill, stroke, strokeWidth } = element;
   const sw = strokeWidth ?? 2;
   const fillColor = fill ?? "#3b82f6";
@@ -273,12 +376,12 @@ function ShapeElementView({ element, selected, onMouseDown, onDelete }: ShapeVie
         />
       </svg>
 
-      {/* Selection overlay — dashed outline + 8 handles + delete button */}
       {selected && (
-        <ShapeSelectionOverlay
+        <SelectionOverlay
           width={width}
           height={height}
           onDelete={onDelete}
+          onHandleMouseDown={onHandleMouseDown}
         />
       )}
     </div>
@@ -347,9 +450,10 @@ function ShapePath({ kind, width, height, fill, stroke, strokeWidth }: ShapePath
   }
 }
 
-// ---------------------------------------------------------------------------
-// Selection overlay — dashed bounding-box + 8 resize handle dots + delete
-// ---------------------------------------------------------------------------
+// ===========================================================================
+// Shared selection overlay — dashed border + 8 interactive resize handles
+// + delete button. Used by all three element types.
+// ===========================================================================
 
 const HANDLE_SIZE = 8;
 const HANDLE_HALF = HANDLE_SIZE / 2;
@@ -357,27 +461,34 @@ const HANDLE_HALF = HANDLE_SIZE / 2;
 // Handle positions: corners + midpoints (clockwise from top-left)
 function handlePositions(w: number, h: number) {
   return [
-    { x: 0,     y: 0     }, // top-left
-    { x: w / 2, y: 0     }, // top-mid
-    { x: w,     y: 0     }, // top-right
-    { x: w,     y: h / 2 }, // mid-right
-    { x: w,     y: h     }, // bottom-right
-    { x: w / 2, y: h     }, // bottom-mid
-    { x: 0,     y: h     }, // bottom-left
-    { x: 0,     y: h / 2 }, // mid-left
+    { x: 0,     y: 0     }, // 0: top-left
+    { x: w / 2, y: 0     }, // 1: top-mid
+    { x: w,     y: 0     }, // 2: top-right
+    { x: w,     y: h / 2 }, // 3: mid-right
+    { x: w,     y: h     }, // 4: bottom-right
+    { x: w / 2, y: h     }, // 5: bottom-mid
+    { x: 0,     y: h     }, // 6: bottom-left
+    { x: 0,     y: h / 2 }, // 7: mid-left
   ];
 }
+
+// Directional resize cursors, matching the handle order above.
+const RESIZE_CURSORS = [
+  "nw-resize", "n-resize", "ne-resize", "e-resize",
+  "se-resize", "s-resize", "sw-resize", "w-resize",
+] as const;
 
 interface SelectionOverlayProps {
   width: number;
   height: number;
   onDelete: () => void;
+  onHandleMouseDown: (e: React.MouseEvent, handleIndex: number) => void;
 }
 
-function ShapeSelectionOverlay({ width, height, onDelete }: SelectionOverlayProps) {
+function SelectionOverlay({ width, height, onDelete, onHandleMouseDown }: SelectionOverlayProps) {
   return (
     <>
-      {/* Dashed bounding-box outline */}
+      {/* Dashed bounding-box outline (pointer-events:none so it doesn't block drag) */}
       <div
         style={{
           position: "absolute",
@@ -388,10 +499,14 @@ function ShapeSelectionOverlay({ width, height, onDelete }: SelectionOverlayProp
         }}
       />
 
-      {/* Resize handle dots (visual only — resize wired in a later phase) */}
+      {/* Interactive resize handles */}
       {handlePositions(width, height).map(({ x, y }, i) => (
         <div
           key={i}
+          onMouseDown={(e) => {
+            e.stopPropagation(); // prevent drag from starting on the element
+            onHandleMouseDown(e, i);
+          }}
           style={{
             position: "absolute",
             left: x - HANDLE_HALF,
@@ -401,7 +516,7 @@ function ShapeSelectionOverlay({ width, height, onDelete }: SelectionOverlayProp
             background: "white",
             border: "1.5px solid #3b82f6",
             borderRadius: 2,
-            pointerEvents: "none",
+            cursor: RESIZE_CURSORS[i],
           }}
         />
       ))}
@@ -421,10 +536,11 @@ interface TextViewProps {
   selected: boolean;
   onMouseDown: (e: React.MouseEvent) => void;
   onDelete: () => void;
+  onHandleMouseDown: (e: React.MouseEvent, handleIndex: number) => void;
   onChange: (text: string) => void;
 }
 
-function TextElementView({ element, selected, onMouseDown, onDelete, onChange }: TextViewProps) {
+function TextElementView({ element, selected, onMouseDown, onDelete, onHandleMouseDown, onChange }: TextViewProps) {
   const { x, y, width, height, text, fontFamily, fontSize, color, fontWeight } = element;
 
   return (
@@ -436,7 +552,9 @@ function TextElementView({ element, selected, onMouseDown, onDelete, onChange }:
         width,
         minHeight: height,
         cursor: "move",
-        outline: selected ? "1.5px dashed #3b82f6" : "1px dashed #3f3f46",
+        // When selected the SelectionOverlay provides the visual indicator;
+        // when not selected, show a subtle dashed hint.
+        outline: selected ? "none" : "1px dashed #3f3f46",
         outlineOffset: 2,
         userSelect: "none",
       }}
@@ -464,7 +582,14 @@ function TextElementView({ element, selected, onMouseDown, onDelete, onChange }:
       >
         {text}
       </div>
-      {selected && <DeleteButton onDelete={onDelete} />}
+      {selected && (
+        <SelectionOverlay
+          width={width}
+          height={height}
+          onDelete={onDelete}
+          onHandleMouseDown={onHandleMouseDown}
+        />
+      )}
     </div>
   );
 }
@@ -478,9 +603,10 @@ interface ImageViewProps {
   selected: boolean;
   onMouseDown: (e: React.MouseEvent) => void;
   onDelete: () => void;
+  onHandleMouseDown: (e: React.MouseEvent, handleIndex: number) => void;
 }
 
-function ImageElementView({ element, selected, onMouseDown, onDelete }: ImageViewProps) {
+function ImageElementView({ element, selected, onMouseDown, onDelete, onHandleMouseDown }: ImageViewProps) {
   const { x, y, width, height, imageUrl } = element;
 
   return (
@@ -492,22 +618,29 @@ function ImageElementView({ element, selected, onMouseDown, onDelete }: ImageVie
         width,
         height,
         cursor: "move",
-        outline: selected ? "1.5px dashed #3b82f6" : "none",
-        outlineOffset: 2,
-        overflow: "hidden",
         userSelect: "none",
       }}
       onMouseDown={onMouseDown}
       onClick={(e) => e.stopPropagation()}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={imageUrl}
-        alt=""
-        style={{ width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }}
-        draggable={false}
-      />
-      {selected && <DeleteButton onDelete={onDelete} />}
+      {/* Inner wrapper clips image to element bounds without blocking handles */}
+      <div style={{ width: "100%", height: "100%", overflow: "hidden" }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={imageUrl}
+          alt=""
+          style={{ width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }}
+          draggable={false}
+        />
+      </div>
+      {selected && (
+        <SelectionOverlay
+          width={width}
+          height={height}
+          onDelete={onDelete}
+          onHandleMouseDown={onHandleMouseDown}
+        />
+      )}
     </div>
   );
 }
