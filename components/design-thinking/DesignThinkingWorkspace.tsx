@@ -277,6 +277,29 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
     console.log(`Added ${shapeKind} to ${currentPhase} phase:`, newElement);
   };
 
+  // Add text element to current phase canvas
+  const addTextElement = () => {
+    const newElement: CanvasElement = {
+      id: generateId(),
+      type: "text",
+      text: "Double-click to edit",
+      x: 150, // Default x position
+      y: 150, // Default y position
+      width: 200, // Default width for text box
+      height: 50, // Default height for text box
+      fontFamily: "Arial",
+      fontSize: 16,
+      color: "#1f2937", // Dark gray text
+      fontWeight: "normal",
+    };
+
+    // Add to current phase state
+    const updatedElements = [...currentPhaseState.elements, newElement];
+    updatePhaseState(currentPhase, { elements: updatedElements });
+
+    console.log(`Added text box to ${currentPhase} phase:`, newElement);
+  };
+
   // Update a specific element's properties
   const handleUpdateElement = (elementId: string, updates: Partial<CanvasElement>) => {
     const updatedElements = currentPhaseState.elements.map((el) =>
@@ -512,17 +535,59 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
 
               {sidebarTab === "text" && (
                 <div className="space-y-4">
-                  <h3 className="text-sm font-semibold text-white">Text</h3>
-                  <button className="w-full rounded-lg border border-zinc-700 bg-zinc-800 p-3 text-left text-sm text-zinc-300 hover:bg-zinc-700">
-                    Add Text Box
+                  <h3 className="mb-3 text-sm font-semibold text-white">Text</h3>
+                  <button
+                    onClick={addTextElement}
+                    className="flex w-full items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-800 p-3 text-left text-sm text-zinc-300 transition-colors hover:bg-zinc-700 hover:border-blue-500"
+                  >
+                    <svg className="h-6 w-6 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                      />
+                    </svg>
+                    <span>Add Text Box</span>
                   </button>
-                  <div className="space-y-2">
-                    <label className="block text-xs text-zinc-400">Font</label>
-                    <select className="w-full rounded border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-300">
-                      <option>Arial</option>
-                      <option>Times New Roman</option>
-                      <option>Courier New</option>
-                    </select>
+
+                  <div className="space-y-3 border-t border-zinc-800 pt-4">
+                    <h4 className="text-xs font-medium text-zinc-400">Text Properties</h4>
+                    <div className="space-y-2">
+                      <label className="block text-xs text-zinc-400">Font Family</label>
+                      <select className="w-full rounded border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-300">
+                        <option>Arial</option>
+                        <option>Times New Roman</option>
+                        <option>Courier New</option>
+                        <option>Georgia</option>
+                        <option>Verdana</option>
+                      </select>
+                    </div>
+                    <div className="space-y-2">
+                      <label className="block text-xs text-zinc-400">Font Size</label>
+                      <select className="w-full rounded border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-300">
+                        <option>12px</option>
+                        <option>14px</option>
+                        <option>16px</option>
+                        <option>18px</option>
+                        <option>24px</option>
+                        <option>32px</option>
+                      </select>
+                    </div>
+                    <div className="space-y-2">
+                      <label className="block text-xs text-zinc-400">Font Weight</label>
+                      <div className="flex gap-2">
+                        <button className="flex-1 rounded border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-700">
+                          Normal
+                        </button>
+                        <button className="flex-1 rounded border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm font-bold text-zinc-300 hover:bg-zinc-700">
+                          Bold
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-xs text-zinc-500">
+                      Note: Text properties will apply to selected text in future phases
+                    </p>
                   </div>
                 </div>
               )}

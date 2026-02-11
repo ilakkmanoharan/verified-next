@@ -184,7 +184,18 @@ export function Canvas({ elements, selectedElementId, onSelectElement, onUpdateE
               />
             );
           }
-          // Text and image elements will be handled in future phases
+          if (element.type === "text") {
+            return (
+              <TextElement
+                key={element.id}
+                element={element}
+                isSelected={element.id === selectedElementId}
+                onMouseDown={(e) => handleMouseDown(e, element)}
+                onResizeMouseDown={(e, handle) => handleResizeMouseDown(e, element, handle)}
+              />
+            );
+          }
+          // Image elements will be handled in future phases
           return null;
         })}
       </svg>
@@ -386,4 +397,67 @@ function ShapeElement({ element, isSelected, onMouseDown, onResizeMouseDown }: S
     default:
       return null;
   }
+}
+
+// Text element component
+interface TextElementProps {
+  element: CanvasElement & { type: "text" };
+  isSelected: boolean;
+  onMouseDown: (e: React.MouseEvent) => void;
+  onResizeMouseDown: (e: React.MouseEvent, handle: "nw" | "ne" | "sw" | "se") => void;
+}
+
+function TextElement({ element, isSelected, onMouseDown, onResizeMouseDown }: TextElementProps) {
+  const { x, y, width, height, text, fontFamily, fontSize, color, fontWeight } = element;
+  const textColor = color || "#1f2937";
+
+  return (
+    <g>
+      {/* Background box for text */}
+      <rect
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        fill="white"
+        stroke={isSelected ? "#ef4444" : "#d1d5db"}
+        strokeWidth={isSelected ? 2 : 1}
+        rx={4}
+        onMouseDown={onMouseDown}
+        style={{ cursor: "grab" }}
+      />
+
+      {/* Text content */}
+      <text
+        x={x + 8}
+        y={y + fontSize! + 8}
+        fontFamily={fontFamily || "Arial"}
+        fontSize={fontSize || 16}
+        fontWeight={fontWeight || "normal"}
+        fill={textColor}
+        pointerEvents="none"
+      >
+        {text}
+      </text>
+
+      {/* Selection indicators */}
+      {isSelected && (
+        <>
+          <rect
+            x={x - 4}
+            y={y - 4}
+            width={width + 8}
+            height={height + 8}
+            fill="none"
+            stroke="#ef4444"
+            strokeWidth={1}
+            strokeDasharray="4 2"
+            rx={6}
+            pointerEvents="none"
+          />
+          <ResizeHandles x={x} y={y} width={width} height={height} onResizeMouseDown={onResizeMouseDown} />
+        </>
+      )}
+    </g>
+  );
 }
