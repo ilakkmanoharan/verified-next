@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { getProfileDoc, getUserDoc } from "@/lib/firebase/firestore";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Profile } from "@/types/profile";
-import type { WorkItem } from "@/app/api/profile/all-work/route";
+import type { WorkItem, WorkItemType } from "@/app/api/profile/all-work/route";
 
 const DIFFICULTY_BADGE: Record<string, string> = {
   easy: "text-green-400 bg-green-400/10",
@@ -24,6 +24,22 @@ const TYPE_COLOR: Record<WorkItem["type"], string> = {
   design_thinking: "text-purple-400 bg-purple-400/10",
   coding_problem: "text-blue-400 bg-blue-400/10",
 };
+
+// Type filter chips
+const TYPE_CHIPS: Array<{ value: WorkItemType | "all"; label: string }> = [
+  { value: "all",             label: "All types"       },
+  { value: "design_thinking", label: "Design Thinking" },
+  { value: "coding_problem",  label: "Coding Problem"  },
+];
+
+// Date filter presets
+type DateFilter = "all" | "7d" | "30d" | "90d";
+const DATE_CHIPS: Array<{ value: DateFilter; label: string; days: number | null }> = [
+  { value: "all", label: "All time",    days: null },
+  { value: "7d",  label: "Last 7 days", days: 7    },
+  { value: "30d", label: "Last 30 days",days: 30   },
+  { value: "90d", label: "Last 90 days",days: 90   },
+];
 
 function formatWorkDate(iso: string | null): string {
   if (!iso) return "";
@@ -51,6 +67,27 @@ export default function PublicProfilePage() {
   const isOwnProfile = currentUser?.uid === userId;
   const [allWork, setAllWork] = useState<WorkItem[]>([]);
   const [allWorkLoading, setAllWorkLoading] = useState(true);
+
+  // Filter state — client-side, applied to the already-fetched allWork array.
+  const [filterType, setFilterType] = useState<WorkItemType | "all">("all");
+  const [filterDate, setFilterDate] = useState<DateFilter>("all");
+
+  const filteredWork = useMemo(() => {
+    let items = allWork;
+    if (filterType !== "all") {
+      items = items.filter((item) => item.type === filterType);
+    }
+    if (filterDate !== "all") {
+      const preset = DATE_CHIPS.find((c) => c.value === filterDate);
+      if (preset?.days != null) {
+        const cutoff = new Date(Date.now() - preset.days * 24 * 60 * 60 * 1000);
+        items = items.filter((item) => item.date != null && new Date(item.date) >= cutoff);
+      }
+    }
+    return items;
+  }, [allWork, filterType, filterDate]);
+
+  const hasActiveFilter = filterType !== "all" || filterDate !== "all";
 
   useEffect(() => {
     if (!userId) {
@@ -290,48 +327,105 @@ export default function PublicProfilePage() {
       {/* All my work */}
       {!allWorkLoading && allWork.length > 0 && (
         <section className="mt-8">
+          {/* Header */}
           <div className="mb-3 flex items-baseline gap-2">
             <h2 className="text-lg font-semibold text-white">All my work</h2>
-            <span className="text-sm text-zinc-500">{allWork.length}</span>
-          </div>
-          <div className="overflow-hidden rounded-xl border border-zinc-800">
-            {allWork.map((item) => (
-              <div
-                key={`${item.type}-${item.id}`}
-                className="flex items-center justify-between border-b border-zinc-800/50 px-4 py-3 last:border-0 hover:bg-zinc-800/30"
+            <span className="text-sm text-zinc-500">
+              {hasActiveFilter
+                ? `${filteredWork.length} of ${allWork.length}`
+                : allWork.length}
+            </span>
+            {hasActiveFilter && (
+              <button
+                onClick={() => { setFilterType("all"); setFilterDate("all"); }}
+                className="ml-auto text-xs text-zinc-500 hover:text-zinc-300"
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href={item.href}
-                      className="truncate text-sm font-medium text-white hover:text-blue-300 hover:underline"
-                    >
-                      {item.title}
-                    </Link>
-                    <span
-                      className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${TYPE_COLOR[item.type]}`}
-                    >
-                      {TYPE_LABEL[item.type]}
-                    </span>
-                  </div>
-                  {item.date && (
-                    <p className="mt-0.5 text-xs text-zinc-500">
-                      {formatWorkDate(item.date)}
-                    </p>
-                  )}
-                </div>
-                {item.difficulty && (
-                  <span
-                    className={`ml-4 shrink-0 rounded px-2 py-0.5 text-xs font-medium capitalize ${
-                      DIFFICULTY_BADGE[item.difficulty] ?? "text-zinc-400 bg-zinc-400/10"
-                    }`}
-                  >
-                    {item.difficulty}
-                  </span>
-                )}
-              </div>
+                Clear filters ×
+              </button>
+            )}
+          </div>
+
+          {/* Type chips */}
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {TYPE_CHIPS.map((chip) => (
+              <button
+                key={chip.value}
+                onClick={() => setFilterType(chip.value)}
+                className={[
+                  "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                  filterType === chip.value
+                    ? "bg-blue-600 text-white"
+                    : "bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200",
+                ].join(" ")}
+              >
+                {chip.label}
+              </button>
             ))}
           </div>
+
+          {/* Date chips */}
+          <div className="mb-4 flex flex-wrap gap-1.5">
+            {DATE_CHIPS.map((chip) => (
+              <button
+                key={chip.value}
+                onClick={() => setFilterDate(chip.value)}
+                className={[
+                  "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                  filterDate === chip.value
+                    ? "bg-zinc-600 text-white"
+                    : "bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200",
+                ].join(" ")}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+
+          {/* List or empty-filter state */}
+          {filteredWork.length === 0 ? (
+            <p className="rounded-xl border border-zinc-800 py-8 text-center text-sm text-zinc-500">
+              No items match these filters.
+            </p>
+          ) : (
+            <div className="overflow-hidden rounded-xl border border-zinc-800">
+              {filteredWork.map((item) => (
+                <div
+                  key={`${item.type}-${item.id}`}
+                  className="flex items-center justify-between border-b border-zinc-800/50 px-4 py-3 last:border-0 hover:bg-zinc-800/30"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={item.href}
+                        className="truncate text-sm font-medium text-white hover:text-blue-300 hover:underline"
+                      >
+                        {item.title}
+                      </Link>
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${TYPE_COLOR[item.type]}`}
+                      >
+                        {TYPE_LABEL[item.type]}
+                      </span>
+                    </div>
+                    {item.date && (
+                      <p className="mt-0.5 text-xs text-zinc-500">
+                        {formatWorkDate(item.date)}
+                      </p>
+                    )}
+                  </div>
+                  {item.difficulty && (
+                    <span
+                      className={`ml-4 shrink-0 rounded px-2 py-0.5 text-xs font-medium capitalize ${
+                        DIFFICULTY_BADGE[item.difficulty] ?? "text-zinc-400 bg-zinc-400/10"
+                      }`}
+                    >
+                      {item.difficulty}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
     </div>
