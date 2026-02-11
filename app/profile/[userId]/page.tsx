@@ -15,6 +15,21 @@ const DIFFICULTY_BADGE: Record<string, string> = {
   hard: "text-red-400 bg-red-400/10",
 };
 
+const TYPE_BADGE: Record<string, { label: string; color: string }> = {
+  "design-thinking": { label: "Design Thinking", color: "text-purple-400 bg-purple-400/10" },
+  "coding-problem": { label: "Coding Problem", color: "text-blue-400 bg-blue-400/10" },
+  article: { label: "Article", color: "text-green-400 bg-green-400/10" },
+  video: { label: "Video", color: "text-red-400 bg-red-400/10" },
+};
+
+interface WorkItem {
+  id: string;
+  type: "design-thinking" | "coding-problem" | "article" | "video";
+  title: string;
+  date: string;
+  link: string;
+}
+
 export default function PublicProfilePage() {
   const params = useParams();
   const userId = typeof params.userId === "string" ? params.userId : "";
@@ -27,6 +42,12 @@ export default function PublicProfilePage() {
   const isOwnProfile = currentUser?.uid === userId;
   const [solved, setSolved] = useState<SolvedProblem[]>([]);
   const [solvedLoading, setSolvedLoading] = useState(true);
+
+  // All my work state
+  const [allWork, setAllWork] = useState<WorkItem[]>([]);
+  const [allWorkLoading, setAllWorkLoading] = useState(true);
+  const [workTypeFilter, setWorkTypeFilter] = useState<string>("all");
+  const [workDateFilter, setWorkDateFilter] = useState<string>("all");
 
   useEffect(() => {
     if (!userId) {
@@ -84,6 +105,29 @@ export default function PublicProfilePage() {
       })
       .finally(() => {
         if (!cancelled) setSolvedLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, profile]);
+
+  // Fetch all work items once the profile is confirmed visible
+  useEffect(() => {
+    if (!userId || !profile || profile === "private") {
+      setAllWorkLoading(false);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/profile/all-work?userId=${encodeURIComponent(userId)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled) setAllWork(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setAllWork([]);
+      })
+      .finally(() => {
+        if (!cancelled) setAllWorkLoading(false);
       });
     return () => {
       cancelled = true;
@@ -262,6 +306,119 @@ export default function PublicProfilePage() {
           </div>
         </section>
       )}
+
+      {/* All my work */}
+      {!allWorkLoading && allWork.length > 0 && (() => {
+        // Filter by type
+        const typeFiltered = workTypeFilter === "all"
+          ? allWork
+          : allWork.filter(w => w.type === workTypeFilter);
+
+        // Filter by date
+        const now = new Date();
+        const dateFiltered = workDateFilter === "all"
+          ? typeFiltered
+          : workDateFilter === "7days"
+          ? typeFiltered.filter(w => {
+              const workDate = new Date(w.date);
+              const daysDiff = (now.getTime() - workDate.getTime()) / (1000 * 60 * 60 * 24);
+              return daysDiff <= 7;
+            })
+          : workDateFilter === "30days"
+          ? typeFiltered.filter(w => {
+              const workDate = new Date(w.date);
+              const daysDiff = (now.getTime() - workDate.getTime()) / (1000 * 60 * 60 * 24);
+              return daysDiff <= 30;
+            })
+          : typeFiltered;
+
+        return (
+          <section className="mt-8">
+            <div className="mb-4 flex items-baseline justify-between">
+              <div className="flex items-baseline gap-2">
+                <h2 className="text-lg font-semibold text-white">All my work</h2>
+                <span className="text-sm text-zinc-500">{dateFiltered.length}</span>
+              </div>
+              <div className="flex gap-2">
+                {/* Type filter */}
+                <select
+                  value={workTypeFilter}
+                  onChange={(e) => setWorkTypeFilter(e.target.value)}
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-300"
+                >
+                  <option value="all">All types</option>
+                  <option value="design-thinking">Design Thinking</option>
+                  <option value="coding-problem">Coding Problems</option>
+                  <option value="article">Articles</option>
+                  <option value="video">Videos</option>
+                </select>
+
+                {/* Date filter */}
+                <select
+                  value={workDateFilter}
+                  onChange={(e) => setWorkDateFilter(e.target.value)}
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-300"
+                >
+                  <option value="all">All time</option>
+                  <option value="7days">Last 7 days</option>
+                  <option value="30days">Last 30 days</option>
+                </select>
+              </div>
+            </div>
+
+            {dateFiltered.length === 0 ? (
+              <p className="text-sm text-zinc-500">No items match the selected filters.</p>
+            ) : (
+              <div className="overflow-hidden rounded-xl border border-zinc-800">
+                {dateFiltered.map((item) => {
+                  const typeBadge = TYPE_BADGE[item.type] || { label: item.type, color: "text-zinc-400 bg-zinc-400/10" };
+                  const workDate = new Date(item.date);
+                  const formattedDate = new Intl.DateTimeFormat("en-US", {
+                    year: "numeric",
+                    month: "short",
+                    day: "numeric",
+                  }).format(workDate);
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between border-b border-zinc-800/50 px-4 py-3 last:border-0 hover:bg-zinc-800/30"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          href={item.link}
+                          className="text-sm font-medium text-blue-400 hover:text-blue-300 hover:underline"
+                        >
+                          {item.title}
+                        </Link>
+                        <div className="mt-1 flex items-center gap-2">
+                          <span className={`rounded px-2 py-0.5 text-xs font-medium ${typeBadge.color}`}>
+                            {typeBadge.label}
+                          </span>
+                          <span className="text-xs text-zinc-500">{formattedDate}</span>
+                        </div>
+                      </div>
+                      <svg
+                        className="ml-4 h-4 w-4 flex-shrink-0 text-zinc-500"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M9 5l7 7-7 7"
+                        />
+                      </svg>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       {/* Problems solved */}
       {!solvedLoading && solved.length > 0 && (
