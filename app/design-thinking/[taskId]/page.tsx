@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/firebase/auth";
-import { getDesignThinkingTask } from "@/lib/firebase/firestore";
+import { getDesignThinkingTask, updateDesignThinkingTask } from "@/lib/firebase/firestore";
 import type { DesignThinkingTask } from "@/types/design-thinking";
+import { DesignThinkingWorkspace } from "@/components/design-thinking/DesignThinkingWorkspace";
 
 export default function DesignThinkingWorkspacePage() {
   const params = useParams();
@@ -77,15 +78,14 @@ export default function DesignThinkingWorkspacePage() {
     return null;
   }
 
-  return (
-    <div className="flex min-h-screen flex-col bg-zinc-950">
-      <div className="border-b border-zinc-800 p-4">
-        <h1 className="text-xl font-semibold text-white">{task.title}</h1>
-        <p className="text-sm text-zinc-400">Task ID: {taskId}</p>
-      </div>
-      <div className="flex-1 p-8 text-zinc-400">
-        <p>Design Thinking Workspace - Layout will be implemented in Phase 8</p>
-      </div>
-    </div>
-  );
+  const handleTaskUpdate = async (updates: Partial<DesignThinkingTask>) => {
+    try {
+      await updateDesignThinkingTask(taskId, updates);
+      setTask({ ...task, ...updates });
+    } catch (err) {
+      console.error("Failed to update task:", err);
+    }
+  };
+
+  return <DesignThinkingWorkspace task={task} onTaskUpdate={handleTaskUpdate} />;
 }
