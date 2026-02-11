@@ -7,13 +7,37 @@ import Link from "next/link";
 import { getProfileDoc, getUserDoc } from "@/lib/firebase/firestore";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Profile } from "@/types/profile";
-import type { SolvedProblem } from "@/lib/firebase/firestore-problem-sets";
+import type { WorkItem } from "@/app/api/profile/all-work/route";
 
 const DIFFICULTY_BADGE: Record<string, string> = {
   easy: "text-green-400 bg-green-400/10",
   medium: "text-yellow-400 bg-yellow-400/10",
   hard: "text-red-400 bg-red-400/10",
 };
+
+const TYPE_LABEL: Record<WorkItem["type"], string> = {
+  design_thinking: "Design Thinking",
+  coding_problem: "Coding Problem",
+};
+
+const TYPE_COLOR: Record<WorkItem["type"], string> = {
+  design_thinking: "text-purple-400 bg-purple-400/10",
+  coding_problem: "text-blue-400 bg-blue-400/10",
+};
+
+function formatWorkDate(iso: string | null): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  const diffSeconds = Math.floor((Date.now() - date.getTime()) / 1000);
+  if (diffSeconds < 60) return "just now";
+  const mins = Math.floor(diffSeconds / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d ago`;
+  return date.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+}
 
 export default function PublicProfilePage() {
   const params = useParams();
@@ -25,8 +49,8 @@ export default function PublicProfilePage() {
   const [loading, setLoading] = useState(true);
 
   const isOwnProfile = currentUser?.uid === userId;
-  const [solved, setSolved] = useState<SolvedProblem[]>([]);
-  const [solvedLoading, setSolvedLoading] = useState(true);
+  const [allWork, setAllWork] = useState<WorkItem[]>([]);
+  const [allWorkLoading, setAllWorkLoading] = useState(true);
 
   useEffect(() => {
     if (!userId) {
@@ -67,23 +91,23 @@ export default function PublicProfilePage() {
     };
   }, [userId, isOwnProfile]);
 
-  // Fetch solved problems once the profile is confirmed visible
+  // Fetch all work items once the profile is confirmed visible.
   useEffect(() => {
     if (!userId || !profile || profile === "private") {
-      setSolvedLoading(false);
+      setAllWorkLoading(false);
       return;
     }
     let cancelled = false;
-    fetch(`/api/profile/solved-problems?userId=${encodeURIComponent(userId)}`)
+    fetch(`/api/profile/all-work?userId=${encodeURIComponent(userId)}`)
       .then((r) => r.json())
       .then((data) => {
-        if (!cancelled) setSolved(Array.isArray(data) ? data : []);
+        if (!cancelled) setAllWork(Array.isArray(data) ? data : []);
       })
       .catch(() => {
-        if (!cancelled) setSolved([]);
+        if (!cancelled) setAllWork([]);
       })
       .finally(() => {
-        if (!cancelled) setSolvedLoading(false);
+        if (!cancelled) setAllWorkLoading(false);
       });
     return () => {
       cancelled = true;
@@ -263,39 +287,48 @@ export default function PublicProfilePage() {
         </section>
       )}
 
-      {/* Problems solved */}
-      {!solvedLoading && solved.length > 0 && (
+      {/* All my work */}
+      {!allWorkLoading && allWork.length > 0 && (
         <section className="mt-8">
           <div className="mb-3 flex items-baseline gap-2">
-            <h2 className="text-lg font-semibold text-white">Problems solved</h2>
-            <span className="text-sm text-zinc-500">{solved.length}</span>
+            <h2 className="text-lg font-semibold text-white">All my work</h2>
+            <span className="text-sm text-zinc-500">{allWork.length}</span>
           </div>
           <div className="overflow-hidden rounded-xl border border-zinc-800">
-            {solved.map((p) => (
+            {allWork.map((item) => (
               <div
-                key={p.problemId}
+                key={`${item.type}-${item.id}`}
                 className="flex items-center justify-between border-b border-zinc-800/50 px-4 py-3 last:border-0 hover:bg-zinc-800/30"
               >
                 <div className="min-w-0 flex-1">
-                  <Link
-                    href={p.href}
-                    className="text-sm font-medium text-blue-400 hover:text-blue-300 hover:underline"
-                  >
-                    {p.title}
-                  </Link>
-                  {p.category.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={item.href}
+                      className="truncate text-sm font-medium text-white hover:text-blue-300 hover:underline"
+                    >
+                      {item.title}
+                    </Link>
+                    <span
+                      className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${TYPE_COLOR[item.type]}`}
+                    >
+                      {TYPE_LABEL[item.type]}
+                    </span>
+                  </div>
+                  {item.date && (
                     <p className="mt-0.5 text-xs text-zinc-500">
-                      {p.category.join(" · ")}
+                      {formatWorkDate(item.date)}
                     </p>
                   )}
                 </div>
-                <span
-                  className={`ml-4 shrink-0 rounded px-2 py-0.5 text-xs font-medium capitalize ${
-                    DIFFICULTY_BADGE[p.difficulty] ?? "text-zinc-400 bg-zinc-400/10"
-                  }`}
-                >
-                  {p.difficulty}
-                </span>
+                {item.difficulty && (
+                  <span
+                    className={`ml-4 shrink-0 rounded px-2 py-0.5 text-xs font-medium capitalize ${
+                      DIFFICULTY_BADGE[item.difficulty] ?? "text-zinc-400 bg-zinc-400/10"
+                    }`}
+                  >
+                    {item.difficulty}
+                  </span>
+                )}
               </div>
             ))}
           </div>
