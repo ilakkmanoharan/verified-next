@@ -208,6 +208,27 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
   }, [save]);
 
   // ---------------------------------------------------------------------------
+  // [ key — toggle sidebar (skip when typing in an input / contentEditable)
+  // ---------------------------------------------------------------------------
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key !== "[") return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement;
+      if (
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.isContentEditable
+      ) return;
+      e.preventDefault();
+      setSidebarOpen((o) => !o);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  // ---------------------------------------------------------------------------
   // Title change
   // ---------------------------------------------------------------------------
 

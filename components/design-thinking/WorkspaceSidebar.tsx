@@ -19,6 +19,44 @@ const SIDEBAR_TABS: { id: SidebarTab; label: string }[] = [
 ];
 
 // ---------------------------------------------------------------------------
+// Tab icons — shown in the icon-only collapsed state (w-10)
+// ---------------------------------------------------------------------------
+
+function TabIcon({ id }: { id: SidebarTab }) {
+  switch (id) {
+    case "elements":
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+          <rect x="1" y="1" width="6" height="6" rx="1" opacity="0.8" />
+          <rect x="9" y="1" width="6" height="6" rx="3" opacity="0.6" />
+          <rect x="1" y="9" width="6" height="6" rx="3" opacity="0.6" />
+          <rect x="9" y="9" width="6" height="6" rx="1" opacity="0.8" />
+        </svg>
+      );
+    case "text":
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+          <text x="2" y="13" fontSize="13" fontWeight="bold" fontFamily="sans-serif">T</text>
+        </svg>
+      );
+    case "uploads":
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
+          <path d="M8 11V3M5 6l3-3 3 3" />
+          <path d="M2 13h12" />
+        </svg>
+      );
+    case "tools":
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
+          <circle cx="8" cy="8" r="2" />
+          <path d="M8 1v2M8 13v2M1 8h2M13 8h2" />
+        </svg>
+      );
+  }
+}
+
+// ---------------------------------------------------------------------------
 // WorkspaceSidebar
 // ---------------------------------------------------------------------------
 
@@ -50,16 +88,16 @@ export function WorkspaceSidebar({
         open ? "w-56" : "w-10",
       ].join(" ")}
     >
-      {/* Collapse/expand toggle on right edge */}
+      {/* Collapse/expand toggle — floats on the right edge; keyboard: [ */}
       <button
         onClick={onToggle}
-        title={open ? "Collapse sidebar" : "Expand sidebar"}
-        className="absolute -right-3 top-1/2 z-10 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full border border-zinc-700 bg-zinc-900 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-white"
+        title={open ? "Collapse sidebar ([)" : "Expand sidebar ([)"}
+        className="absolute -right-3 top-4 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-zinc-700 bg-zinc-900 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-white"
       >
         {open ? "‹" : "›"}
       </button>
 
-      {open && (
+      {open ? (
         <>
           {/* Tab strip */}
           <div className="flex shrink-0 border-b border-zinc-800">
@@ -90,6 +128,28 @@ export function WorkspaceSidebar({
             />
           </div>
         </>
+      ) : (
+        /* Icon-only strip — clicking any icon expands the sidebar to that tab */
+        <div className="flex flex-col items-center gap-1 pt-10">
+          {SIDEBAR_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              title={tab.label}
+              onClick={() => {
+                onTabChange(tab.id);
+                onToggle();
+              }}
+              className={[
+                "flex h-8 w-8 items-center justify-center rounded-lg transition-colors",
+                activeTab === tab.id
+                  ? "bg-zinc-700 text-white"
+                  : "text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300",
+              ].join(" ")}
+            >
+              <TabIcon id={tab.id} />
+            </button>
+          ))}
+        </div>
       )}
     </aside>
   );
