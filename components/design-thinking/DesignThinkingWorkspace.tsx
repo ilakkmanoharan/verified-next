@@ -90,6 +90,14 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
   const canUndo = currentHistory.past.length > 0;
   const canRedo = currentHistory.future.length > 0;
 
+  // Get selected element
+  const selectedElement = selectedElementId
+    ? currentPhaseState.elements.find((el) => el.id === selectedElementId)
+    : null;
+
+  // Check if selected element is text
+  const selectedTextElement = selectedElement?.type === "text" ? selectedElement : null;
+
   // Debounced save function
   const debouncedSave = useCallback(
     async (updates: Partial<DesignThinkingTask>) => {
@@ -311,6 +319,14 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
   // Handle element selection
   const handleSelectElement = (elementId: string | null) => {
     setSelectedElementId(elementId);
+  };
+
+  // Update text element properties
+  const handleUpdateTextProperty = (property: string, value: string | number) => {
+    if (!selectedTextElement) return;
+
+    handleUpdateElement(selectedTextElement.id, { [property]: value });
+    console.log(`Updated text ${property}:`, value);
   };
 
   // Clear selection when changing phases
@@ -551,44 +567,110 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
                     <span>Add Text Box</span>
                   </button>
 
-                  <div className="space-y-3 border-t border-zinc-800 pt-4">
-                    <h4 className="text-xs font-medium text-zinc-400">Text Properties</h4>
-                    <div className="space-y-2">
-                      <label className="block text-xs text-zinc-400">Font Family</label>
-                      <select className="w-full rounded border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-300">
-                        <option>Arial</option>
-                        <option>Times New Roman</option>
-                        <option>Courier New</option>
-                        <option>Georgia</option>
-                        <option>Verdana</option>
-                      </select>
-                    </div>
-                    <div className="space-y-2">
-                      <label className="block text-xs text-zinc-400">Font Size</label>
-                      <select className="w-full rounded border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-300">
-                        <option>12px</option>
-                        <option>14px</option>
-                        <option>16px</option>
-                        <option>18px</option>
-                        <option>24px</option>
-                        <option>32px</option>
-                      </select>
-                    </div>
-                    <div className="space-y-2">
-                      <label className="block text-xs text-zinc-400">Font Weight</label>
-                      <div className="flex gap-2">
-                        <button className="flex-1 rounded border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-700">
-                          Normal
-                        </button>
-                        <button className="flex-1 rounded border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm font-bold text-zinc-300 hover:bg-zinc-700">
-                          Bold
-                        </button>
+                  {selectedTextElement ? (
+                    <div className="space-y-3 border-t border-zinc-800 pt-4">
+                      <h4 className="flex items-center gap-2 text-xs font-medium text-blue-400">
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2}
+                            d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                          />
+                        </svg>
+                        Editing Selected Text
+                      </h4>
+
+                      <div className="space-y-2">
+                        <label className="block text-xs text-zinc-400">Font Family</label>
+                        <select
+                          value={selectedTextElement.fontFamily || "Arial"}
+                          onChange={(e) => handleUpdateTextProperty("fontFamily", e.target.value)}
+                          className="w-full rounded border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-300 focus:border-blue-500 focus:outline-none"
+                        >
+                          <option value="Arial">Arial</option>
+                          <option value="Times New Roman">Times New Roman</option>
+                          <option value="Courier New">Courier New</option>
+                          <option value="Georgia">Georgia</option>
+                          <option value="Verdana">Verdana</option>
+                          <option value="Helvetica">Helvetica</option>
+                          <option value="Comic Sans MS">Comic Sans MS</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-2">
+                        <label className="block text-xs text-zinc-400">Font Size</label>
+                        <select
+                          value={selectedTextElement.fontSize || 16}
+                          onChange={(e) => handleUpdateTextProperty("fontSize", parseInt(e.target.value))}
+                          className="w-full rounded border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-300 focus:border-blue-500 focus:outline-none"
+                        >
+                          <option value={10}>10px</option>
+                          <option value={12}>12px</option>
+                          <option value={14}>14px</option>
+                          <option value={16}>16px</option>
+                          <option value={18}>18px</option>
+                          <option value={20}>20px</option>
+                          <option value={24}>24px</option>
+                          <option value={28}>28px</option>
+                          <option value={32}>32px</option>
+                          <option value={36}>36px</option>
+                          <option value={48}>48px</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-2">
+                        <label className="block text-xs text-zinc-400">Font Weight</label>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => handleUpdateTextProperty("fontWeight", "normal")}
+                            className={`flex-1 rounded border px-3 py-2 text-sm transition-colors ${
+                              selectedTextElement.fontWeight === "normal"
+                                ? "border-blue-500 bg-blue-500/20 text-blue-300"
+                                : "border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                            }`}
+                          >
+                            Normal
+                          </button>
+                          <button
+                            onClick={() => handleUpdateTextProperty("fontWeight", "bold")}
+                            className={`flex-1 rounded border px-3 py-2 text-sm font-bold transition-colors ${
+                              selectedTextElement.fontWeight === "bold"
+                                ? "border-blue-500 bg-blue-500/20 text-blue-300"
+                                : "border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                            }`}
+                          >
+                            Bold
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <label className="block text-xs text-zinc-400">Text Color</label>
+                        <div className="flex gap-2">
+                          <input
+                            type="color"
+                            value={selectedTextElement.color || "#1f2937"}
+                            onChange={(e) => handleUpdateTextProperty("color", e.target.value)}
+                            className="h-10 w-full rounded border border-zinc-700 bg-zinc-800 cursor-pointer"
+                          />
+                          <input
+                            type="text"
+                            value={selectedTextElement.color || "#1f2937"}
+                            onChange={(e) => handleUpdateTextProperty("color", e.target.value)}
+                            className="flex-1 rounded border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-300 focus:border-blue-500 focus:outline-none font-mono"
+                            placeholder="#000000"
+                          />
+                        </div>
                       </div>
                     </div>
-                    <p className="text-xs text-zinc-500">
-                      Note: Text properties will apply to selected text in future phases
-                    </p>
-                  </div>
+                  ) : (
+                    <div className="space-y-3 border-t border-zinc-800 pt-4">
+                      <p className="text-xs text-zinc-500">
+                        Select a text box to edit its font, size, and color
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 
