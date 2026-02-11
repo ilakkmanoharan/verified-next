@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { DesignThinkingTask, PhaseId, PhaseState, ShapeKind, CanvasElement } from "@/types/design-thinking";
 import { PhaseContent } from "./PhaseContent";
+import { Canvas } from "./Canvas";
 
 // Generate unique ID for canvas elements
 function generateId(): string {
@@ -457,47 +458,42 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
 
               {/* Canvas */}
               <div className="rounded-lg border border-zinc-800 bg-white p-8 shadow-2xl">
-                <div className="mb-4 text-sm text-zinc-600">
-                  Phase: <span className="font-semibold capitalize">{currentPhase}</span> |
-                  Elements: <span className="font-semibold">{currentPhaseState.elements.length}</span>
+                <div className="mb-4 flex items-center justify-between text-sm text-zinc-600">
+                  <div>
+                    Phase: <span className="font-semibold capitalize">{currentPhase}</span> |
+                    Elements: <span className="font-semibold">{currentPhaseState.elements.length}</span>
+                  </div>
+                  {currentPhaseState.elements.length > 0 && (
+                    <div className="text-xs text-zinc-500">
+                      Click and drag elements to move (coming soon)
+                    </div>
+                  )}
                 </div>
-                <div className="relative h-[600px] rounded border border-zinc-300 bg-zinc-50">
+                <div className="relative h-[600px] overflow-hidden rounded border-2 border-zinc-300">
                   {currentPhaseState.elements.length === 0 ? (
-                    <div className="flex h-full items-center justify-center text-zinc-400">
+                    <div className="flex h-full items-center justify-center bg-zinc-50 text-zinc-400">
                       <div className="text-center">
-                        <p>Canvas area - Click shapes in the sidebar to add elements</p>
+                        <svg
+                          className="mx-auto mb-4 h-16 w-16 text-zinc-300"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={1.5}
+                            d="M4 5a1 1 0 011-1h4a1 1 0 011 1v7a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v7a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 16a1 1 0 011-1h4a1 1 0 011 1v3a1 1 0 01-1 1H5a1 1 0 01-1-1v-3zM14 16a1 1 0 011-1h4a1 1 0 011 1v3a1 1 0 01-1 1h-4a1 1 0 01-1-1v-3z"
+                          />
+                        </svg>
+                        <p className="font-medium">Empty Canvas</p>
                         <p className="mt-2 text-sm">
-                          Switch between phase tabs to see phase-specific state
+                          Click shapes in the sidebar to add elements
                         </p>
                       </div>
                     </div>
                   ) : (
-                    <div className="p-4">
-                      {/* Simple element list preview */}
-                      <div className="space-y-2">
-                        <p className="text-sm font-medium text-zinc-600">
-                          Elements in this phase:
-                        </p>
-                        {currentPhaseState.elements.map((element, index) => (
-                          <div
-                            key={element.id}
-                            className="flex items-center gap-3 rounded border border-zinc-300 bg-white p-2 text-sm text-zinc-700"
-                          >
-                            <span className="font-medium text-blue-600">#{index + 1}</span>
-                            {element.type === "shape" && (
-                              <span className="capitalize">
-                                {element.shapeKind} ({element.width}×{element.height})
-                              </span>
-                            )}
-                            {element.type === "text" && <span>Text: {element.text}</span>}
-                            {element.type === "image" && <span>Image</span>}
-                            <span className="ml-auto text-xs text-zinc-500">
-                              x:{element.x} y:{element.y}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+                    <Canvas elements={currentPhaseState.elements} />
                   )}
                 </div>
               </div>
