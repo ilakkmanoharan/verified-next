@@ -154,6 +154,64 @@ export function PhaseCanvas({
   }, [selectedId, deleteElement]);
 
   // ---------------------------------------------------------------------------
+  // Keyboard copy / cut / paste
+  // Ctrl/Cmd+C = copy  Ctrl/Cmd+X = cut  Ctrl/Cmd+V = paste
+  // Skipped when focus is inside a text input or contentEditable.
+  // Registers once; reads the latest values via always-fresh refs above.
+  // Repeated Ctrl+V staggers each paste by +20/+20 px (clipboard is updated
+  // to point at the newly-pasted element so the next paste offsets from it).
+  // ---------------------------------------------------------------------------
+
+  useEffect(() => {
+    function handleCCVKeyDown(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (e.key !== "c" && e.key !== "x" && e.key !== "v") return;
+      const target = e.target as HTMLElement;
+      if (
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.isContentEditable
+      ) return;
+
+      if (e.key === "c" || e.key === "x") {
+        const selId = selectedIdRef.current;
+        if (!selId) return;
+        const el = elementsRef.current.find((el) => el.id === selId);
+        if (!el) return;
+        e.preventDefault();
+        clipboard.current = [el];
+        if (e.key === "x") {
+          deleteElementRef.current(selId);
+        }
+      } else {
+        // Paste
+        if (clipboard.current.length === 0) return;
+        e.preventDefault();
+        const newElements: CanvasElement[] = clipboard.current.map((el) => ({
+          ...el,
+          id: crypto.randomUUID(),
+          x: el.x + 20,
+          y: el.y + 20,
+        }));
+        const pid = phaseIdRef.current;
+        const ps = phasesRef.current;
+        onPhasesChangeRef.current({
+          ...ps,
+          [pid]: {
+            ...ps[pid],
+            elements: [...ps[pid].elements, ...newElements],
+          },
+        });
+        // Select the pasted element and update clipboard so next paste staggers.
+        setSelectedId(newElements[newElements.length - 1].id);
+        clipboard.current = newElements;
+      }
+    }
+    window.addEventListener("keydown", handleCCVKeyDown);
+    return () => window.removeEventListener("keydown", handleCCVKeyDown);
+  }, []); // registers once; reads latest values via refs
+
+  // ---------------------------------------------------------------------------
   // Drag and resize — attached to window so movement/release outside the
   // canvas bounds works correctly.
   // ---------------------------------------------------------------------------
@@ -182,6 +240,26 @@ export function PhaseCanvas({
   const onSaveRef = useRef(onSave);
   useEffect(() => { updateElementRef.current = updateElement; }, [updateElement]);
   useEffect(() => { onSaveRef.current = onSave; }, [onSave]);
+
+  // ---------------------------------------------------------------------------
+  // In-memory clipboard — persists for the lifetime of the component.
+  // Using a ref avoids re-renders on copy/cut; the paste handler reads it fresh.
+  // ---------------------------------------------------------------------------
+  const clipboard = useRef<CanvasElement[]>([]);
+
+  // Always-fresh refs for the cut/copy/paste keyboard handler (registers once).
+  const phasesRef = useRef(phases);
+  const phaseIdRef = useRef(phaseId);
+  const selectedIdRef = useRef(selectedId);
+  const elementsRef = useRef(elements);
+  const deleteElementRef = useRef(deleteElement);
+  const onPhasesChangeRef = useRef(onPhasesChange);
+  useEffect(() => { phasesRef.current = phases; }, [phases]);
+  useEffect(() => { phaseIdRef.current = phaseId; }, [phaseId]);
+  useEffect(() => { selectedIdRef.current = selectedId; }, [selectedId]);
+  useEffect(() => { elementsRef.current = elements; }, [elements]);
+  useEffect(() => { deleteElementRef.current = deleteElement; }, [deleteElement]);
+  useEffect(() => { onPhasesChangeRef.current = onPhasesChange; }, [onPhasesChange]);
 
   useEffect(() => {
     function handleMouseMove(e: MouseEvent) {
@@ -334,7 +412,7 @@ export function PhaseCanvas({
       {/* Selection hint */}
       {selectedId && (
         <p className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-lg bg-zinc-800/90 px-3 py-1.5 text-xs text-zinc-400">
-          Drag to move · Drag handles to resize · Delete/Backspace to remove
+          Drag to move · Handles to resize · Del to remove · ⌘C copy · ⌘X cut · ⌘V paste
         </p>
       )}
     </div>
