@@ -39,6 +39,9 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Selected element for editing/moving
+  const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
+
   // Load phase states from task when component mounts or task changes
   // This populates all five phase canvases with their saved elements
   useEffect(() => {
@@ -199,6 +202,24 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
 
     console.log(`Added ${shapeKind} to ${currentPhase} phase:`, newElement);
   };
+
+  // Update a specific element's properties
+  const handleUpdateElement = (elementId: string, updates: Partial<CanvasElement>) => {
+    const updatedElements = currentPhaseState.elements.map((el) =>
+      el.id === elementId ? { ...el, ...updates } : el
+    );
+    updatePhaseState(currentPhase, { elements: updatedElements });
+  };
+
+  // Handle element selection
+  const handleSelectElement = (elementId: string | null) => {
+    setSelectedElementId(elementId);
+  };
+
+  // Clear selection when changing phases
+  useEffect(() => {
+    setSelectedElementId(null);
+  }, [currentPhase]);
 
   return (
     <div className="flex h-screen flex-col bg-zinc-950">
@@ -465,7 +486,9 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
                   </div>
                   {currentPhaseState.elements.length > 0 && (
                     <div className="text-xs text-zinc-500">
-                      Click and drag elements to move (coming soon)
+                      {selectedElementId
+                        ? "Selected - drag to move, click canvas to deselect"
+                        : "Click an element to select it"}
                     </div>
                   )}
                 </div>
@@ -493,7 +516,12 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
                       </div>
                     </div>
                   ) : (
-                    <Canvas elements={currentPhaseState.elements} />
+                    <Canvas
+                      elements={currentPhaseState.elements}
+                      selectedElementId={selectedElementId}
+                      onSelectElement={handleSelectElement}
+                      onUpdateElement={handleUpdateElement}
+                    />
                   )}
                 </div>
               </div>
