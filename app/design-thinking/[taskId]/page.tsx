@@ -78,12 +78,13 @@ export default function DesignThinkingWorkspacePage() {
     return null;
   }
 
-  const handleTaskUpdate = async (updates: Partial<DesignThinkingTask>) => {
+  const handleTaskUpdate = async (updates: Partial<DesignThinkingTask>): Promise<void> => {
     try {
       await updateDesignThinkingTask(taskId, updates);
-      setTask({ ...task, ...updates });
+      setTask((prevTask) => (prevTask ? { ...prevTask, ...updates } : prevTask));
     } catch (err) {
       console.error("Failed to update task:", err);
+      throw err; // Re-throw to let the workspace component handle the error
     }
   };
 
