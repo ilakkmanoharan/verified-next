@@ -16,6 +16,9 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("elements");
 
+  // Task title in local state
+  const [title, setTitle] = useState(task.title || "Untitled design");
+
   // Per-phase canvas state (loaded from task.phases)
   const [phaseStates, setPhaseStates] = useState<Record<PhaseId, PhaseState>>({
     empathize: { elements: [] },
@@ -38,6 +41,13 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
     }
   }, [task]);
 
+  // Sync title from task prop
+  useEffect(() => {
+    if (task.title) {
+      setTitle(task.title);
+    }
+  }, [task.title]);
+
   // Get current phase state
   const currentPhaseState = phaseStates[currentPhase];
 
@@ -51,6 +61,24 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
     onTaskUpdate({ phases: updatedPhases });
   };
 
+  // Handle title update (persist will happen in Phase 12)
+  const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setTitle(e.target.value);
+  };
+
+  // Handle title blur or Enter key (save to Firestore)
+  const handleTitleSave = () => {
+    if (title.trim() !== task.title) {
+      onTaskUpdate({ title: title.trim() || "Untitled design" });
+    }
+  };
+
+  const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.currentTarget.blur();
+    }
+  };
+
   return (
     <div className="flex h-screen flex-col bg-zinc-950">
       {/* Top Bar */}
@@ -59,10 +87,12 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
           {/* Task Title */}
           <input
             type="text"
-            value={task.title}
-            onChange={(e) => onTaskUpdate({ title: e.target.value })}
-            className="border-none bg-transparent text-lg font-semibold text-white outline-none focus:ring-0"
-            placeholder="Untitled Task"
+            value={title}
+            onChange={handleTitleChange}
+            onBlur={handleTitleSave}
+            onKeyDown={handleTitleKeyDown}
+            className="min-w-[300px] border-none bg-transparent text-lg font-semibold text-white outline-none focus:ring-0"
+            placeholder="Untitled design"
           />
           <span className="text-sm text-zinc-500">Saved</span>
         </div>
