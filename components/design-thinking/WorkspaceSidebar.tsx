@@ -1,8 +1,24 @@
 "use client";
 
-import type { PhaseId, PhaseMap } from "@/types/design-thinking";
+import { useState } from "react";
+import type { PhaseId, PhaseMap, ShapeKind, ShapeElement } from "@/types/design-thinking";
+
+// ---------------------------------------------------------------------------
+// Sidebar tab IDs
+// ---------------------------------------------------------------------------
 
 type SidebarTab = "elements" | "text" | "uploads" | "tools";
+
+const SIDEBAR_TABS: { id: SidebarTab; label: string }[] = [
+  { id: "elements", label: "Elements" },
+  { id: "text", label: "Text" },
+  { id: "uploads", label: "Uploads" },
+  { id: "tools", label: "Tools" },
+];
+
+// ---------------------------------------------------------------------------
+// WorkspaceSidebar
+// ---------------------------------------------------------------------------
 
 interface Props {
   open: boolean;
@@ -14,13 +30,6 @@ interface Props {
   phases: PhaseMap;
   onPhasesChange: (phases: PhaseMap) => void;
 }
-
-const SIDEBAR_TABS: { id: SidebarTab; label: string }[] = [
-  { id: "elements", label: "Elements" },
-  { id: "text", label: "Text" },
-  { id: "uploads", label: "Uploads" },
-  { id: "tools", label: "Tools" },
-];
 
 export function WorkspaceSidebar({
   open,
@@ -85,7 +94,7 @@ export function WorkspaceSidebar({
 }
 
 // ---------------------------------------------------------------------------
-// Tab content (placeholders — filled in by later phases)
+// Tab content router
 // ---------------------------------------------------------------------------
 
 interface TabContentProps {
@@ -105,19 +114,77 @@ function SidebarTabContent({
 }: TabContentProps) {
   switch (tab) {
     case "elements":
-      return <ElementsPanel activePhase={activePhase} phases={phases} onPhasesChange={onPhasesChange} />;
+      return (
+        <ElementsPanel
+          activePhase={activePhase}
+          phases={phases}
+          onPhasesChange={onPhasesChange}
+        />
+      );
     case "text":
-      return <TextPanel activePhase={activePhase} phases={phases} onPhasesChange={onPhasesChange} />;
+      return (
+        <TextPanel
+          activePhase={activePhase}
+          phases={phases}
+          onPhasesChange={onPhasesChange}
+        />
+      );
     case "uploads":
-      return <UploadsPanel taskId={taskId} activePhase={activePhase} phases={phases} onPhasesChange={onPhasesChange} />;
+      return (
+        <UploadsPanel
+          taskId={taskId}
+          activePhase={activePhase}
+          phases={phases}
+          onPhasesChange={onPhasesChange}
+        />
+      );
     case "tools":
       return <ToolsPanel />;
   }
 }
 
-// ---------------------------------------------------------------------------
-// Elements panel — basic shapes (Phase 9 will wire add-to-canvas)
-// ---------------------------------------------------------------------------
+// ===========================================================================
+// Elements panel
+// ===========================================================================
+
+// Shape buttons in spec order (§3.4): Rectangle, Line, Square, Circle
+const SHAPES: { kind: ShapeKind; label: string }[] = [
+  { kind: "rectangle", label: "Rectangle" },
+  { kind: "line", label: "Line" },
+  { kind: "square", label: "Square" },
+  { kind: "circle", label: "Circle" },
+];
+
+// Default width/height per shape kind.
+const SHAPE_DEFAULTS: Record<ShapeKind, { width: number; height: number }> = {
+  rectangle: { width: 160, height: 80 },
+  square: { width: 100, height: 100 },
+  circle: { width: 100, height: 100 },
+  line: { width: 160, height: 4 },
+};
+
+// Fill/stroke color presets shown as swatches.
+const COLOR_PRESETS: { fill: string; stroke: string; label: string }[] = [
+  { fill: "#3b82f6", stroke: "#2563eb", label: "Blue" },
+  { fill: "#22c55e", stroke: "#16a34a", label: "Green" },
+  { fill: "#ef4444", stroke: "#dc2626", label: "Red" },
+  { fill: "#f97316", stroke: "#ea580c", label: "Orange" },
+  { fill: "#a855f7", stroke: "#9333ea", label: "Purple" },
+  { fill: "#fafafa", stroke: "#d1d5db", label: "White" },
+];
+
+/**
+ * Compute an (x, y) placement offset for a new element so that successive
+ * additions cascade diagonally instead of all landing at the same coordinate.
+ */
+function getPlacementOffset(existingCount: number): { x: number; y: number } {
+  const step = 28;
+  const wrapAt = 8; // wrap after 8 diagonal steps
+  return {
+    x: 48 + (existingCount % wrapAt) * step,
+    y: 48 + Math.floor(existingCount / wrapAt) * step,
+  };
+}
 
 interface PanelProps {
   activePhase: PhaseId;
@@ -125,98 +192,179 @@ interface PanelProps {
   onPhasesChange: (phases: PhaseMap) => void;
 }
 
-const SHAPES = [
-  { kind: "rectangle" as const, label: "Rectangle" },
-  { kind: "square" as const, label: "Square" },
-  { kind: "circle" as const, label: "Circle" },
-  { kind: "line" as const, label: "Line" },
-];
-
 function ElementsPanel({ activePhase, phases, onPhasesChange }: PanelProps) {
-  function addShape(kind: "rectangle" | "square" | "circle" | "line") {
+  const [selectedColor, setSelectedColor] = useState(COLOR_PRESETS[0]);
+  // Which shape kind was most recently added — used for the brief highlight.
+  const [justAdded, setJustAdded] = useState<ShapeKind | null>(null);
+
+  function addShape(kind: ShapeKind) {
     const id = crypto.randomUUID();
-    const element = {
+    const elementCount = phases[activePhase]?.elements.length ?? 0;
+    const { x, y } = getPlacementOffset(elementCount);
+    const { width, height } = SHAPE_DEFAULTS[kind];
+
+    const element: ShapeElement = {
       id,
-      type: "shape" as const,
+      type: "shape",
       shapeKind: kind,
-      x: 60,
-      y: 60,
-      width: kind === "line" ? 120 : 100,
-      height: kind === "line" ? 4 : 100,
-      fill: "#3b82f6",
-      stroke: "#1d4ed8",
+      x,
+      y,
+      width,
+      height,
+      fill: selectedColor.fill,
+      stroke: selectedColor.stroke,
       strokeWidth: 2,
     };
-    const updated = {
+
+    onPhasesChange({
       ...phases,
       [activePhase]: {
         ...phases[activePhase],
         elements: [...phases[activePhase].elements, element],
       },
-    };
-    onPhasesChange(updated);
+    });
+
+    // Brief visual feedback: highlight the button for 600 ms.
+    setJustAdded(kind);
+    setTimeout(() => setJustAdded(null), 600);
   }
 
   return (
-    <div className="space-y-2">
-      <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">Shapes</p>
-      <div className="grid grid-cols-2 gap-2">
-        {SHAPES.map((s) => (
-          <button
-            key={s.kind}
-            onClick={() => addShape(s.kind)}
-            className="flex flex-col items-center gap-1 rounded-lg border border-zinc-700 p-3 text-xs text-zinc-300 hover:border-zinc-500 hover:bg-zinc-800"
-          >
-            <ShapeIcon kind={s.kind} />
-            {s.label}
-          </button>
-        ))}
+    <div className="space-y-4">
+      {/* ── Color presets ── */}
+      <div>
+        <p className="mb-2 text-xs font-medium uppercase tracking-wider text-zinc-500">
+          Fill color
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {COLOR_PRESETS.map((c) => (
+            <button
+              key={c.fill}
+              onClick={() => setSelectedColor(c)}
+              title={c.label}
+              aria-label={c.label}
+              aria-pressed={selectedColor.fill === c.fill}
+              className={[
+                "h-6 w-6 rounded-full border-2 transition-transform",
+                selectedColor.fill === c.fill
+                  ? "scale-110 border-white"
+                  : "border-transparent hover:border-zinc-400",
+              ].join(" ")}
+              style={{ backgroundColor: c.fill }}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* ── Shape grid ── */}
+      <div>
+        <p className="mb-2 text-xs font-medium uppercase tracking-wider text-zinc-500">
+          Shapes
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          {SHAPES.map(({ kind, label }) => (
+            <button
+              key={kind}
+              onClick={() => addShape(kind)}
+              title={`Add ${label}`}
+              className={[
+                "flex flex-col items-center gap-1.5 rounded-lg border px-2 py-3 text-xs font-medium transition-all",
+                justAdded === kind
+                  ? "border-blue-500 bg-blue-500/10 text-blue-300 scale-95"
+                  : "border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:bg-zinc-800",
+              ].join(" ")}
+            >
+              <ShapeIcon kind={kind} fill={selectedColor.fill} />
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-zinc-600">
+          Click a shape to add it to the canvas.
+        </p>
       </div>
     </div>
   );
 }
 
-function ShapeIcon({ kind }: { kind: "rectangle" | "square" | "circle" | "line" }) {
+// ---------------------------------------------------------------------------
+// Shape preview icons — filled with the selected color
+// ---------------------------------------------------------------------------
+
+interface ShapeIconProps {
+  kind: ShapeKind;
+  fill: string;
+}
+
+function ShapeIcon({ kind, fill }: ShapeIconProps) {
   switch (kind) {
     case "rectangle":
-      return <svg width="28" height="20" viewBox="0 0 28 20"><rect x="1" y="1" width="26" height="18" rx="1" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>;
+      return (
+        <svg width="34" height="22" viewBox="0 0 34 22" aria-hidden>
+          <rect x="1" y="1" width="32" height="20" rx="2" fill={fill} />
+        </svg>
+      );
     case "square":
-      return <svg width="20" height="20" viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="1" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>;
+      return (
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden>
+          <rect x="1" y="1" width="22" height="22" rx="2" fill={fill} />
+        </svg>
+      );
     case "circle":
-      return <svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>;
+      return (
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden>
+          <circle cx="12" cy="12" r="11" fill={fill} />
+        </svg>
+      );
     case "line":
-      return <svg width="28" height="8" viewBox="0 0 28 8"><line x1="0" y1="4" x2="28" y2="4" stroke="currentColor" strokeWidth="2" /></svg>;
+      return (
+        <svg width="34" height="10" viewBox="0 0 34 10" aria-hidden>
+          <line
+            x1="1"
+            y1="5"
+            x2="33"
+            y2="5"
+            stroke={fill}
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
   }
 }
 
-// ---------------------------------------------------------------------------
-// Text panel (Phase 10 will add full controls)
-// ---------------------------------------------------------------------------
+// ===========================================================================
+// Text panel (wired fully in a later phase)
+// ===========================================================================
 
 function TextPanel({ activePhase, phases, onPhasesChange }: PanelProps) {
   function addTextBox() {
     const id = crypto.randomUUID();
-    const element = {
-      id,
-      type: "text" as const,
-      text: "Add text",
-      x: 80,
-      y: 80,
-      width: 160,
-      height: 40,
-      fontFamily: "sans-serif",
-      fontSize: 16,
-      color: "#ffffff",
-      fontWeight: "normal" as const,
-    };
-    const updated = {
+    const elementCount = phases[activePhase]?.elements.length ?? 0;
+    const { x, y } = getPlacementOffset(elementCount);
+
+    onPhasesChange({
       ...phases,
       [activePhase]: {
         ...phases[activePhase],
-        elements: [...phases[activePhase].elements, element],
+        elements: [
+          ...phases[activePhase].elements,
+          {
+            id,
+            type: "text" as const,
+            text: "Add text",
+            x,
+            y,
+            width: 160,
+            height: 40,
+            fontFamily: "sans-serif",
+            fontSize: 16,
+            color: "#ffffff",
+            fontWeight: "normal" as const,
+          },
+        ],
       },
-    };
-    onPhasesChange(updated);
+    });
   }
 
   return (
@@ -228,43 +376,45 @@ function TextPanel({ activePhase, phases, onPhasesChange }: PanelProps) {
         + Add text box
       </button>
       <p className="text-xs text-zinc-500">
-        Font, size, and color controls appear when a text element is selected on the canvas.
+        Font, size, and color controls appear when a text element is selected.
       </p>
     </div>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Uploads panel (Phase 11 will wire Storage upload)
-// ---------------------------------------------------------------------------
+// ===========================================================================
+// Uploads panel (wired to Cloud Storage in a later phase)
+// ===========================================================================
 
 interface UploadsPanelProps extends PanelProps {
   taskId: string;
 }
 
-function UploadsPanel({ taskId, activePhase, phases, onPhasesChange }: UploadsPanelProps) {
+function UploadsPanel({ taskId: _taskId }: UploadsPanelProps) {
   return (
     <div className="space-y-3">
       <label className="block w-full cursor-pointer rounded-lg border border-dashed border-zinc-600 p-4 text-center text-xs text-zinc-400 hover:border-zinc-400 hover:text-zinc-200">
         <span>Click to upload image</span>
-        {/* File input wired in Phase 11 */}
+        {/* File input wired to Cloud Storage in a later phase */}
         <input type="file" accept="image/*" className="hidden" />
       </label>
       <p className="text-xs text-zinc-500">
-        Uploaded images will be stored in Cloud Storage and placed on the canvas.
+        Uploaded images are stored in Cloud Storage and placed on the canvas.
       </p>
     </div>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Tools panel (Phase 9 will wire select/pan tools)
-// ---------------------------------------------------------------------------
+// ===========================================================================
+// Tools panel (select / pan — wired in a later phase)
+// ===========================================================================
 
 function ToolsPanel() {
   return (
     <div className="space-y-2">
-      <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">Tools</p>
+      <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">
+        Tools
+      </p>
       <div className="space-y-1">
         {[
           { id: "select", label: "Select", icon: "↖" },
