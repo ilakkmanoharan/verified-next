@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import type { DesignThinkingTask, PhaseId } from "@/types/design-thinking";
+import { useState, useEffect } from "react";
+import type { DesignThinkingTask, PhaseId, PhaseState } from "@/types/design-thinking";
 import { PhaseContent } from "./PhaseContent";
 
 interface DesignThinkingWorkspaceProps {
@@ -15,6 +15,41 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
   const [currentPhase, setCurrentPhase] = useState<PhaseId>("empathize");
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("elements");
+
+  // Per-phase canvas state (loaded from task.phases)
+  const [phaseStates, setPhaseStates] = useState<Record<PhaseId, PhaseState>>({
+    empathize: { elements: [] },
+    define: { elements: [] },
+    ideate: { elements: [] },
+    prototype: { elements: [] },
+    test: { elements: [] },
+  });
+
+  // Load phase states from task when component mounts or task changes
+  useEffect(() => {
+    if (task.phases) {
+      setPhaseStates({
+        empathize: task.phases.empathize || { elements: [] },
+        define: task.phases.define || { elements: [] },
+        ideate: task.phases.ideate || { elements: [] },
+        prototype: task.phases.prototype || { elements: [] },
+        test: task.phases.test || { elements: [] },
+      });
+    }
+  }, [task]);
+
+  // Get current phase state
+  const currentPhaseState = phaseStates[currentPhase];
+
+  // Update phase state and persist to Firestore
+  const updatePhaseState = (phaseId: PhaseId, newState: PhaseState) => {
+    const updatedPhases = {
+      ...phaseStates,
+      [phaseId]: newState,
+    };
+    setPhaseStates(updatedPhases);
+    onTaskUpdate({ phases: updatedPhases });
+  };
 
   return (
     <div className="flex h-screen flex-col bg-zinc-950">
@@ -195,9 +230,24 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
 
               {/* Canvas */}
               <div className="rounded-lg border border-zinc-800 bg-white p-8 shadow-2xl">
+                <div className="mb-4 text-sm text-zinc-600">
+                  Phase: <span className="font-semibold capitalize">{currentPhase}</span> |
+                  Elements: <span className="font-semibold">{currentPhaseState.elements.length}</span>
+                </div>
                 <div className="h-[600px] rounded border border-zinc-300 bg-zinc-50">
                   <div className="flex h-full items-center justify-center text-zinc-400">
-                    Canvas area - elements will be rendered here
+                    {currentPhaseState.elements.length === 0 ? (
+                      <div className="text-center">
+                        <p>Canvas area - elements will be rendered here</p>
+                        <p className="mt-2 text-sm">
+                          Switch between phase tabs to see phase-specific state
+                        </p>
+                      </div>
+                    ) : (
+                      <div>
+                        {currentPhaseState.elements.length} element(s) in this phase
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
