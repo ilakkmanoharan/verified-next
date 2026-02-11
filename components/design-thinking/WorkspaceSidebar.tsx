@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { uploadDesignThinkingImage } from "@/lib/firebase/storage-design-thinking";
 import type { PhaseId, PhaseMap, ShapeKind, ShapeElement } from "@/types/design-thinking";
 
 // ---------------------------------------------------------------------------
@@ -424,23 +426,119 @@ function TextPanel({ activePhase, phases, onPhasesChange }: PanelProps) {
 }
 
 // ===========================================================================
-// Uploads panel (wired to Cloud Storage in a later phase)
+// Uploads panel
 // ===========================================================================
 
 interface UploadsPanelProps extends PanelProps {
   taskId: string;
 }
 
-function UploadsPanel({ taskId: _taskId }: UploadsPanelProps) {
+// An uploaded image URL paired with its display name (trimmed filename).
+interface UploadedImage {
+  url: string;
+  name: string;
+}
+
+function UploadsPanel({ taskId }: UploadsPanelProps) {
+  const { user } = useAuth();
+
+  const [uploaded, setUploaded] = useState<UploadedImage[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !user) return;
+
+    setUploading(true);
+    setProgress(0);
+    setError(null);
+
+    try {
+      const url = await uploadDesignThinkingImage(
+        user.uid,
+        taskId,
+        file,
+        (pct) => setProgress(pct),
+      );
+      setUploaded((prev) => [{ url, name: file.name }, ...prev]);
+    } catch (err) {
+      console.error("Upload failed:", err);
+      setError("Upload failed. Please try again.");
+    } finally {
+      setUploading(false);
+      // Reset so the same file can be re-selected.
+      e.target.value = "";
+    }
+  }
+
   return (
     <div className="space-y-3">
-      <label className="block w-full cursor-pointer rounded-lg border border-dashed border-zinc-600 p-4 text-center text-xs text-zinc-400 hover:border-zinc-400 hover:text-zinc-200">
-        <span>Click to upload image</span>
-        {/* File input wired to Cloud Storage in a later phase */}
-        <input type="file" accept="image/*" className="hidden" />
+      {/* Drop zone / file picker */}
+      <label
+        className={[
+          "block w-full cursor-pointer rounded-lg border border-dashed p-4 text-center text-xs transition-colors",
+          uploading
+            ? "cursor-not-allowed border-blue-700 text-blue-400"
+            : "border-zinc-600 text-zinc-400 hover:border-zinc-400 hover:text-zinc-200",
+        ].join(" ")}
+      >
+        {uploading ? (
+          <div className="space-y-2">
+            <p>Uploading… {progress}%</p>
+            <div className="h-1 w-full overflow-hidden rounded-full bg-zinc-800">
+              <div
+                className="h-1 rounded-full bg-blue-500 transition-all duration-150"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+          </div>
+        ) : (
+          <span>Click to upload image</span>
+        )}
+        <input
+          type="file"
+          accept="image/*"
+          className="hidden"
+          disabled={uploading}
+          onChange={handleFileChange}
+        />
       </label>
+
+      {/* Error message */}
+      {error && <p className="text-xs text-red-400">{error}</p>}
+
+      {/* Uploaded images — thumbnails shown; Phase 23 will add "place on canvas" */}
+      {uploaded.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">
+            Uploaded
+          </p>
+          {uploaded.map((img, i) => (
+            <div
+              key={i}
+              className="overflow-hidden rounded-lg border border-zinc-700 bg-zinc-800/50"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={img.url}
+                alt={img.name}
+                className="h-24 w-full object-cover"
+              />
+              <p
+                className="truncate px-2 py-1 text-[10px] text-zinc-500"
+                title={img.name}
+              >
+                {img.name}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+
       <p className="text-xs text-zinc-500">
-        Uploaded images are stored in Cloud Storage and placed on the canvas.
+        Uploaded images appear above. Click one to add it to the canvas (coming soon).
       </p>
     </div>
   );
