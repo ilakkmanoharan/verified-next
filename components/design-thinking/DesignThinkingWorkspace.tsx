@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { DesignThinkingTask, PhaseId } from "@/types/design-thinking";
+import { PhaseContent } from "./PhaseContent";
 
 interface DesignThinkingWorkspaceProps {
   task: DesignThinkingTask & { id: string };
@@ -188,12 +189,18 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
 
           {/* Canvas Area */}
           <div className="flex-1 overflow-auto bg-zinc-950 p-8">
-            <div className="mx-auto max-w-4xl rounded-lg border border-zinc-800 bg-white p-8 text-zinc-900 shadow-2xl">
-              <h2 className="mb-4 text-xl font-bold capitalize">{currentPhase}</h2>
-              <p className="text-sm text-zinc-600">
-                Canvas for {currentPhase} phase. Elements, text, and images will be rendered here.
-              </p>
-              <div className="mt-4 h-96 rounded border border-zinc-300 bg-zinc-50"></div>
+            <div className="mx-auto max-w-5xl">
+              {/* Phase Description */}
+              <PhaseContent phaseId={currentPhase} />
+
+              {/* Canvas */}
+              <div className="rounded-lg border border-zinc-800 bg-white p-8 shadow-2xl">
+                <div className="h-[600px] rounded border border-zinc-300 bg-zinc-50">
+                  <div className="flex h-full items-center justify-center text-zinc-400">
+                    Canvas area - elements will be rendered here
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
