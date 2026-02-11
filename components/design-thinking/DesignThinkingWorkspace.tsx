@@ -83,6 +83,18 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
   const taskId = initialTask.id!;
 
   // ---------------------------------------------------------------------------
+  // Browser tab title — kept in sync with the editable task title
+  // ---------------------------------------------------------------------------
+
+  useEffect(() => {
+    const prev = document.title;
+    document.title = title
+      ? `${title} — Design Thinking`
+      : "Design Thinking";
+    return () => { document.title = prev; };
+  }, [title]);
+
+  // ---------------------------------------------------------------------------
   // Latest-value refs — used by the debounced auto-save timer so it always
   // writes the most recent title and phases even when the closure is stale.
   // ---------------------------------------------------------------------------
