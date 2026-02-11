@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useCallback, useEffect } from "react";
+import { useRef, useState, useCallback, useEffect, useLayoutEffect } from "react";
 import type {
   PhaseId,
   PhaseMap,
@@ -558,6 +558,26 @@ interface TextViewProps {
 function TextElementView({ element, selected, onMouseDown, onDelete, onHandleMouseDown, onChange }: TextViewProps) {
   const { x, y, width, height, text, fontFamily, fontSize, color, fontWeight } = element;
 
+  // Ref-based contentEditable sync.
+  // We never render children inside the editable div — content is managed
+  // entirely via DOM ref so React doesn't clobber user edits.
+  // useLayoutEffect ensures the text is in the DOM before the browser paints,
+  // preventing an empty-flash on mount and on external changes (undo/redo).
+  const editRef = useRef<HTMLDivElement>(null);
+
+  // Initial mount — set content once.
+  useLayoutEffect(() => {
+    if (editRef.current) editRef.current.innerText = text;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Sync when text prop changes from outside (undo, redo, paste from elsewhere).
+  // During normal typing onChange keeps text === innerText, so this is a no-op.
+  useLayoutEffect(() => {
+    const el = editRef.current;
+    if (el && el.innerText !== text) el.innerText = text;
+  }, [text]);
+
   return (
     <div
       style={{
@@ -567,8 +587,6 @@ function TextElementView({ element, selected, onMouseDown, onDelete, onHandleMou
         width,
         minHeight: height,
         cursor: "move",
-        // When selected the SelectionOverlay provides the visual indicator;
-        // when not selected, show a subtle dashed hint.
         outline: selected ? "none" : "1px dashed #3f3f46",
         outlineOffset: 2,
         userSelect: "none",
@@ -577,6 +595,7 @@ function TextElementView({ element, selected, onMouseDown, onDelete, onHandleMou
       onClick={(e) => e.stopPropagation()}
     >
       <div
+        ref={editRef}
         contentEditable
         suppressContentEditableWarning
         onInput={(e) => onChange((e.currentTarget as HTMLDivElement).innerText)}
@@ -594,9 +613,7 @@ function TextElementView({ element, selected, onMouseDown, onDelete, onHandleMou
           cursor: "text",
           userSelect: "text",
         }}
-      >
-        {text}
-      </div>
+      />
       {selected && (
         <SelectionOverlay
           width={width}
