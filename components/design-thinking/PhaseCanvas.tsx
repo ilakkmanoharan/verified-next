@@ -640,6 +640,7 @@ interface ImageViewProps {
 
 function ImageElementView({ element, selected, onMouseDown, onDelete, onHandleMouseDown }: ImageViewProps) {
   const { x, y, width, height, imageUrl } = element;
+  const [loadState, setLoadState] = useState<"loading" | "loaded" | "error">("loading");
 
   return (
     <div
@@ -655,14 +656,63 @@ function ImageElementView({ element, selected, onMouseDown, onDelete, onHandleMo
       onMouseDown={onMouseDown}
       onClick={(e) => e.stopPropagation()}
     >
+      {/* Loading skeleton */}
+      {loadState === "loading" && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            background: "linear-gradient(90deg, #27272a 25%, #3f3f46 50%, #27272a 75%)",
+            backgroundSize: "200% 100%",
+            animation: "shimmer 1.4s infinite",
+            borderRadius: 4,
+          }}
+        />
+      )}
+
+      {/* Error placeholder */}
+      {loadState === "error" && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            background: "#27272a",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 6,
+            borderRadius: 4,
+            border: "1px solid #52525b",
+          }}
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#71717a" strokeWidth="1.5">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <path d="M3 9l4-4 4 4 4-4 4 4" />
+            <line x1="12" y1="13" x2="12" y2="17" />
+            <line x1="12" y1="9" x2="12.01" y2="9" />
+          </svg>
+          <span style={{ fontSize: 11, color: "#71717a" }}>Image unavailable</span>
+        </div>
+      )}
+
       {/* Inner wrapper clips image to element bounds without blocking handles */}
       <div style={{ width: "100%", height: "100%", overflow: "hidden" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={imageUrl}
           alt=""
-          style={{ width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }}
+          style={{
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            pointerEvents: "none",
+            opacity: loadState === "loaded" ? 1 : 0,
+            transition: "opacity 0.2s ease",
+          }}
           draggable={false}
+          onLoad={() => setLoadState("loaded")}
+          onError={() => setLoadState("error")}
         />
       </div>
       {selected && (
