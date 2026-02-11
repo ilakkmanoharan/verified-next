@@ -291,6 +291,40 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
     triggerAutoSave();
   }, [activePhase, phases, triggerAutoSave]);
 
+  // ---------------------------------------------------------------------------
+  // Undo / Redo keyboard shortcuts
+  // Ctrl+Z = undo, Ctrl+Y or Ctrl+Shift+Z = redo.
+  // Skipped when focus is inside a text input or contentEditable so native
+  // browser undo still works for those fields.
+  // Uses always-fresh refs so the listener only registers once.
+  // ---------------------------------------------------------------------------
+
+  const handleUndoRef = useRef(handleUndo);
+  const handleRedoRef = useRef(handleRedo);
+  useEffect(() => { handleUndoRef.current = handleUndo; }, [handleUndo]);
+  useEffect(() => { handleRedoRef.current = handleRedo; }, [handleRedo]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const target = e.target as HTMLElement;
+      if (
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.isContentEditable
+      ) return;
+      if (e.key === "z" && !e.shiftKey) {
+        e.preventDefault();
+        handleUndoRef.current();
+      } else if (e.key === "y" || (e.key === "z" && e.shiftKey)) {
+        e.preventDefault();
+        handleRedoRef.current();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []); // registers once; reads latest handlers via refs
+
   const canUndo = (undoStack.current[activePhase]?.length ?? 0) > 0;
   const canRedo = (redoStack.current[activePhase]?.length ?? 0) > 0;
 

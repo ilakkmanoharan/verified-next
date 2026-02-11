@@ -304,7 +304,7 @@ export function WorkspaceTopBar({
         <button
           onClick={onRedo}
           disabled={!canRedo}
-          title="Redo (Ctrl+Y)"
+          title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
           className="rounded p-1.5 text-sm text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
         >
           ↪
