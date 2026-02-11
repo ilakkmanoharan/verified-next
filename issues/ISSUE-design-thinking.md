@@ -127,3 +127,5 @@ Each phase is a **tab** in the Design Thinking workspace. Show the heading, body
 - **Full spec:** `private/model-eval/task-sprint12-2/SPEC-design-thinking.md`
 - **Canva reference:** Screenshot in task-sprint12-2 (top bar, sidebar, canvas).
 - **Existing:** Labs tab, `LabsTabContent.tsx`, Firebase (Auth, Firestore, Storage), profile/dashboard.
+
+<!-- issue: https://github.com/ilakkmanoharan/verified-next/issues/12 -->
