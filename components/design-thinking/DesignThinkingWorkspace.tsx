@@ -139,40 +139,8 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
   }, []); // registers once; reads live status via ref
 
   // ---------------------------------------------------------------------------
-  // Ctrl/Cmd+S keyboard shortcut — explicit save from anywhere in the page
-  // ---------------------------------------------------------------------------
-
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
-        e.preventDefault();
-        save();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [save]);
-
-  const triggerAutoSave = useCallback(() => {
-    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
-    setSaveStatus("unsaved");
-    autoSaveTimer.current = setTimeout(async () => {
-      setSaveStatus("saving");
-      try {
-        await updateDesignThinkingTask(taskId, {
-          title: latestTitle.current,
-          phases: latestPhases.current,
-        });
-        setSaveStatus("saved");
-        setLastSavedAt(new Date());
-      } catch {
-        setSaveStatus("error");
-      }
-    }, 2000);
-  }, [taskId]);
-
-  // ---------------------------------------------------------------------------
   // Explicit save (top-bar button / on-blur title)
+  // Must be declared before the Ctrl+S useEffect that lists it as a dependency.
   // ---------------------------------------------------------------------------
 
   const save = useCallback(
@@ -193,6 +161,43 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
     },
     [taskId]
   );
+
+  // ---------------------------------------------------------------------------
+  // Debounced auto-save (2 s after last canvas change)
+  // ---------------------------------------------------------------------------
+
+  const triggerAutoSave = useCallback(() => {
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    setSaveStatus("unsaved");
+    autoSaveTimer.current = setTimeout(async () => {
+      setSaveStatus("saving");
+      try {
+        await updateDesignThinkingTask(taskId, {
+          title: latestTitle.current,
+          phases: latestPhases.current,
+        });
+        setSaveStatus("saved");
+        setLastSavedAt(new Date());
+      } catch {
+        setSaveStatus("error");
+      }
+    }, 2000);
+  }, [taskId]);
+
+  // ---------------------------------------------------------------------------
+  // Ctrl/Cmd+S keyboard shortcut — explicit save from anywhere in the page
+  // ---------------------------------------------------------------------------
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+        e.preventDefault();
+        save();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [save]);
 
   // ---------------------------------------------------------------------------
   // Title change
