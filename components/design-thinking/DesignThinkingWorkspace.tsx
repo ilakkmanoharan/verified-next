@@ -4,6 +4,9 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import type { DesignThinkingTask, PhaseId, PhaseState, ShapeKind, CanvasElement } from "@/types/design-thinking";
 import { PhaseContent } from "./PhaseContent";
 import { Canvas } from "./Canvas";
+import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { storage } from "@/lib/firebase/app";
+import { useAuth } from "@/lib/firebase/auth";
 
 // Generate unique ID for canvas elements
 function generateId(): string {
@@ -19,6 +22,7 @@ type SidebarTab = "elements" | "text" | "uploads" | "tools";
 type SaveStatus = "idle" | "saving" | "saved" | "error";
 
 export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWorkspaceProps) {
+  const { user } = useAuth();
   const [currentPhase, setCurrentPhase] = useState<PhaseId>("empathize");
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("elements");
@@ -41,6 +45,11 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
 
   // Selected element for editing/moving
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
+
+  // Uploaded images
+  const [uploadedImages, setUploadedImages] = useState<{ name: string; url: string }[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   // Undo/Redo history per phase
   const [history, setHistory] = useState<Record<PhaseId, { past: PhaseState[]; future: PhaseState[] }>>({
@@ -327,6 +336,55 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
 
     handleUpdateElement(selectedTextElement.id, { [property]: value });
     console.log(`Updated text ${property}:`, value);
+  };
+
+  // Handle image upload to Cloud Storage
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !user) return;
+
+    // Validate file type
+    if (!file.type.startsWith("image/")) {
+      setUploadError("Please select an image file");
+      return;
+    }
+
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      setUploadError("Image must be less than 5MB");
+      return;
+    }
+
+    setUploading(true);
+    setUploadError(null);
+
+    try {
+      // Create storage path: users/{userId}/design-thinking/{taskId}/{filename}
+      const timestamp = Date.now();
+      const filename = `${timestamp}_${file.name}`;
+      const storagePath = `users/${user.uid}/design-thinking/${task.id}/${filename}`;
+      const storageRef = ref(storage, storagePath);
+
+      // Upload file
+      await uploadBytes(storageRef, file);
+
+      // Get download URL
+      const downloadURL = await getDownloadURL(storageRef);
+
+      // Add to uploaded images list
+      setUploadedImages((prev) => [...prev, { name: file.name, url: downloadURL }]);
+
+      console.log(`Uploaded image: ${file.name} to ${storagePath}`);
+      console.log(`Download URL: ${downloadURL}`);
+
+      // Reset file input
+      e.target.value = "";
+    } catch (error) {
+      console.error("Upload failed:", error);
+      setUploadError("Upload failed. Please try again.");
+    } finally {
+      setUploading(false);
+    }
   };
 
   // Clear selection when changing phases
@@ -676,10 +734,101 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
 
               {sidebarTab === "uploads" && (
                 <div className="space-y-4">
-                  <h3 className="text-sm font-semibold text-white">Uploads</h3>
-                  <button className="w-full rounded-lg border border-dashed border-zinc-700 bg-zinc-800 p-6 text-center text-sm text-zinc-400 hover:bg-zinc-700">
-                    Upload Image
-                  </button>
+                  <h3 className="mb-3 text-sm font-semibold text-white">Uploads</h3>
+
+                  {/* Upload Button */}
+                  <label className="block">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImageUpload}
+                      disabled={uploading}
+                      className="hidden"
+                    />
+                    <div className="flex cursor-pointer flex-col items-center gap-3 rounded-lg border border-dashed border-zinc-700 bg-zinc-800 p-6 text-center text-sm transition-colors hover:border-blue-500 hover:bg-zinc-700">
+                      {uploading ? (
+                        <>
+                          <svg
+                            className="h-8 w-8 animate-spin text-blue-400"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                          >
+                            <circle
+                              className="opacity-25"
+                              cx="12"
+                              cy="12"
+                              r="10"
+                              stroke="currentColor"
+                              strokeWidth="4"
+                            />
+                            <path
+                              className="opacity-75"
+                              fill="currentColor"
+                              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                            />
+                          </svg>
+                          <span className="text-zinc-400">Uploading...</span>
+                        </>
+                      ) : (
+                        <>
+                          <svg
+                            className="h-8 w-8 text-zinc-500"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
+                            />
+                          </svg>
+                          <span className="text-zinc-400">Click to upload image</span>
+                          <span className="text-xs text-zinc-600">PNG, JPG, GIF up to 5MB</span>
+                        </>
+                      )}
+                    </div>
+                  </label>
+
+                  {/* Upload Error */}
+                  {uploadError && (
+                    <div className="rounded border border-red-800 bg-red-900/20 p-3 text-xs text-red-400">
+                      {uploadError}
+                    </div>
+                  )}
+
+                  {/* Uploaded Images List */}
+                  {uploadedImages.length > 0 && (
+                    <div className="space-y-2 border-t border-zinc-800 pt-4">
+                      <h4 className="text-xs font-medium text-zinc-400">
+                        Uploaded Images ({uploadedImages.length})
+                      </h4>
+                      <div className="space-y-2">
+                        {uploadedImages.map((img, index) => (
+                          <div
+                            key={index}
+                            className="flex items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-800 p-2 text-sm"
+                          >
+                            <div className="h-12 w-12 flex-shrink-0 overflow-hidden rounded border border-zinc-600">
+                              <img
+                                src={img.url}
+                                alt={img.name}
+                                className="h-full w-full object-cover"
+                              />
+                            </div>
+                            <div className="flex-1 overflow-hidden">
+                              <p className="truncate text-xs text-zinc-300">{img.name}</p>
+                              <p className="text-xs text-zinc-500">Ready to place</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="text-xs text-zinc-500">
+                        Click an image to place it on canvas (Phase 23)
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 
