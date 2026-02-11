@@ -547,32 +547,112 @@ interface ImageElementProps {
 
 function ImageElement({ element, isSelected, onMouseDown, onResizeMouseDown }: ImageElementProps) {
   const { x, y, width, height, imageUrl } = element;
+  const [imageLoaded, setImageLoaded] = useState(false);
+  const [imageError, setImageError] = useState(false);
+
+  // Preload image to check if it loads successfully
+  useEffect(() => {
+    const img = new Image();
+    img.onload = () => {
+      setImageLoaded(true);
+      setImageError(false);
+    };
+    img.onerror = () => {
+      setImageLoaded(false);
+      setImageError(true);
+    };
+    img.src = imageUrl || "";
+  }, [imageUrl]);
 
   return (
     <g>
-      {/* Image */}
-      <image
-        href={imageUrl}
-        x={x}
-        y={y}
-        width={width}
-        height={height}
-        preserveAspectRatio="none"
-        onMouseDown={onMouseDown}
-        style={{ cursor: "grab" }}
-      />
-
-      {/* Border overlay */}
+      {/* Background for loading/error states */}
       <rect
         x={x}
         y={y}
         width={width}
         height={height}
-        fill="none"
-        stroke={isSelected ? "#ef4444" : "transparent"}
-        strokeWidth={isSelected ? 2 : 0}
-        pointerEvents="none"
+        fill="#f3f4f6"
+        stroke={isSelected ? "#ef4444" : "#d1d5db"}
+        strokeWidth={isSelected ? 2 : 1}
+        onMouseDown={onMouseDown}
+        style={{ cursor: "grab" }}
       />
+
+      {/* Image (when loaded) */}
+      {imageLoaded && !imageError && (
+        <image
+          href={imageUrl}
+          x={x}
+          y={y}
+          width={width}
+          height={height}
+          preserveAspectRatio="none"
+          style={{ cursor: "grab" }}
+          onMouseDown={onMouseDown}
+        />
+      )}
+
+      {/* Loading indicator */}
+      {!imageLoaded && !imageError && (
+        <g>
+          <text
+            x={x + width / 2}
+            y={y + height / 2 - 10}
+            textAnchor="middle"
+            fontSize="14"
+            fill="#6b7280"
+            pointerEvents="none"
+          >
+            Loading...
+          </text>
+          <circle
+            cx={x + width / 2}
+            cy={y + height / 2 + 15}
+            r="10"
+            fill="none"
+            stroke="#3b82f6"
+            strokeWidth="2"
+            strokeDasharray="15, 15"
+            pointerEvents="none"
+          >
+            <animateTransform
+              attributeName="transform"
+              type="rotate"
+              from={`0 ${x + width / 2} ${y + height / 2 + 15}`}
+              to={`360 ${x + width / 2} ${y + height / 2 + 15}`}
+              dur="1s"
+              repeatCount="indefinite"
+            />
+          </circle>
+        </g>
+      )}
+
+      {/* Error indicator */}
+      {imageError && (
+        <g>
+          <text
+            x={x + width / 2}
+            y={y + height / 2 - 10}
+            textAnchor="middle"
+            fontSize="14"
+            fill="#ef4444"
+            pointerEvents="none"
+          >
+            Failed to load
+          </text>
+          <text
+            x={x + width / 2}
+            y={y + height / 2 + 10}
+            textAnchor="middle"
+            fontSize="12"
+            fill="#9ca3af"
+            pointerEvents="none"
+          >
+            Image unavailable
+          </text>
+        </g>
+      )}
 
       {/* Selection indicators */}
       {isSelected && (
