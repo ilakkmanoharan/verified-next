@@ -42,6 +42,15 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
   // Selected element for editing/moving
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
 
+  // Undo/Redo history per phase
+  const [history, setHistory] = useState<Record<PhaseId, { past: PhaseState[]; future: PhaseState[] }>>({
+    empathize: { past: [], future: [] },
+    define: { past: [], future: [] },
+    ideate: { past: [], future: [] },
+    prototype: { past: [], future: [] },
+    test: { past: [], future: [] },
+  });
+
   // Load phase states from task when component mounts or task changes
   // This populates all five phase canvases with their saved elements
   useEffect(() => {
@@ -75,6 +84,11 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
 
   // Get current phase state
   const currentPhaseState = phaseStates[currentPhase];
+
+  // Get current phase history
+  const currentHistory = history[currentPhase];
+  const canUndo = currentHistory.past.length > 0;
+  const canRedo = currentHistory.future.length > 0;
 
   // Debounced save function
   const debouncedSave = useCallback(
@@ -122,14 +136,74 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
     }
   };
 
+  // Push current state to history before making a change
+  const pushToHistory = (phaseId: PhaseId) => {
+    setHistory((prev) => ({
+      ...prev,
+      [phaseId]: {
+        past: [...prev[phaseId].past, phaseStates[phaseId]],
+        future: [], // Clear future (redo stack) when new action is performed
+      },
+    }));
+  };
+
   // Update phase state and persist to Firestore
-  const updatePhaseState = (phaseId: PhaseId, newState: PhaseState) => {
+  const updatePhaseState = (phaseId: PhaseId, newState: PhaseState, skipHistory = false) => {
+    // Push to history before updating (unless explicitly skipped for undo/redo)
+    if (!skipHistory) {
+      pushToHistory(phaseId);
+    }
+
     const updatedPhases = {
       ...phaseStates,
       [phaseId]: newState,
     };
     setPhaseStates(updatedPhases);
     debouncedSave({ phases: updatedPhases });
+  };
+
+  // Undo action
+  const handleUndo = () => {
+    if (!canUndo) return;
+
+    const currentState = phaseStates[currentPhase];
+    const pastStates = currentHistory.past;
+    const previousState = pastStates[pastStates.length - 1];
+
+    // Update history
+    setHistory((prev) => ({
+      ...prev,
+      [currentPhase]: {
+        past: pastStates.slice(0, -1),
+        future: [currentState, ...prev[currentPhase].future],
+      },
+    }));
+
+    // Update phase state (skip history to avoid pushing again)
+    updatePhaseState(currentPhase, previousState, true);
+    console.log(`Undo: Restored previous state for ${currentPhase} phase`);
+  };
+
+  // Redo action
+  const handleRedo = () => {
+    if (!canRedo) return;
+
+    const currentState = phaseStates[currentPhase];
+    const futureStates = currentHistory.future;
+    const nextState = futureStates[0];
+
+    // Update history
+    setHistory((prev) => ({
+      ...prev,
+      [currentPhase]: {
+        past: [...prev[currentPhase].past, currentState],
+        future: futureStates.slice(1),
+      },
+    }));
+
+    // Update phase state (skip history to avoid pushing again)
+    updatePhaseState(currentPhase, nextState, true);
+    console.log(`Redo: Restored next state for ${currentPhase} phase`);
   };
 
   // Handle title update with auto-save
@@ -234,6 +308,20 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Undo: Ctrl+Z (or Cmd+Z on Mac)
+      if ((e.ctrlKey || e.metaKey) && e.key === "z" && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+
+      // Redo: Ctrl+Shift+Z or Ctrl+Y (or Cmd+Shift+Z or Cmd+Y on Mac)
+      if ((e.ctrlKey || e.metaKey) && (e.shiftKey && e.key === "z" || e.key === "y")) {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+
       // Delete or Backspace key
       if ((e.key === "Delete" || e.key === "Backspace") && selectedElementId) {
         // Prevent default browser behavior (e.g., navigate back)
@@ -244,7 +332,7 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedElementId, currentPhase, currentPhaseState]);
+  }, [selectedElementId, currentPhase, currentPhaseState, canUndo, canRedo]);
 
   return (
     <div className="flex h-screen flex-col bg-zinc-950">
@@ -324,8 +412,10 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
           {/* Undo/Redo */}
           <div className="flex gap-2">
             <button
-              className="rounded p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
-              title="Undo"
+              onClick={handleUndo}
+              disabled={!canUndo}
+              className="rounded p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-400"
+              title={`Undo (${navigator.platform.includes("Mac") ? "⌘Z" : "Ctrl+Z"})`}
             >
               <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
@@ -337,8 +427,10 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
               </svg>
             </button>
             <button
-              className="rounded p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
-              title="Redo"
+              onClick={handleRedo}
+              disabled={!canRedo}
+              className="rounded p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-400"
+              title={`Redo (${navigator.platform.includes("Mac") ? "⌘⇧Z" : "Ctrl+Shift+Z"})`}
             >
               <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
