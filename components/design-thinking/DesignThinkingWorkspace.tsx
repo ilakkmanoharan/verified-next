@@ -317,6 +317,25 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
     console.log(`Added text box to ${currentPhase} phase:`, newElement);
   };
 
+  // Add image element to current phase canvas
+  const addImageElement = (imageUrl: string, imageName: string) => {
+    const newElement: CanvasElement = {
+      id: generateId(),
+      type: "image",
+      imageUrl,
+      x: 120, // Default x position
+      y: 120, // Default y position
+      width: 200, // Default width
+      height: 200, // Default height
+    };
+
+    // Add to current phase state
+    const updatedElements = [...currentPhaseState.elements, newElement];
+    updatePhaseState(currentPhase, { elements: updatedElements });
+
+    console.log(`Added image "${imageName}" to ${currentPhase} phase:`, newElement);
+  };
+
   // Update a specific element's properties
   const handleUpdateElement = (elementId: string, updates: Partial<CanvasElement>) => {
     const updatedElements = currentPhaseState.elements.map((el) =>
@@ -806,9 +825,10 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
                       </h4>
                       <div className="space-y-2">
                         {uploadedImages.map((img, index) => (
-                          <div
+                          <button
                             key={index}
-                            className="flex items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-800 p-2 text-sm"
+                            onClick={() => addImageElement(img.url, img.name)}
+                            className="flex w-full items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-800 p-2 text-left text-sm transition-colors hover:border-blue-500 hover:bg-zinc-700"
                           >
                             <div className="h-12 w-12 flex-shrink-0 overflow-hidden rounded border border-zinc-600">
                               <img
@@ -819,13 +839,26 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
                             </div>
                             <div className="flex-1 overflow-hidden">
                               <p className="truncate text-xs text-zinc-300">{img.name}</p>
-                              <p className="text-xs text-zinc-500">Ready to place</p>
+                              <p className="text-xs text-blue-400">Click to place on canvas</p>
                             </div>
-                          </div>
+                            <svg
+                              className="h-4 w-4 flex-shrink-0 text-zinc-500"
+                              fill="none"
+                              viewBox="0 0 24 24"
+                              stroke="currentColor"
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M12 4v16m8-8H4"
+                              />
+                            </svg>
+                          </button>
                         ))}
                       </div>
                       <p className="text-xs text-zinc-500">
-                        Click an image to place it on canvas (Phase 23)
+                        Click an image above to place it on the canvas
                       </p>
                     </div>
                   )}

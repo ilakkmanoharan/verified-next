@@ -206,7 +206,17 @@ export function Canvas({ elements, selectedElementId, onSelectElement, onUpdateE
               />
             );
           }
-          // Image elements will be handled in future phases
+          if (element.type === "image") {
+            return (
+              <ImageElement
+                key={element.id}
+                element={element}
+                isSelected={element.id === selectedElementId}
+                onMouseDown={(e) => handleMouseDown(e, element)}
+                onResizeMouseDown={(e, handle) => handleResizeMouseDown(e, element, handle)}
+              />
+            );
+          }
           return null;
         })}
       </svg>
@@ -518,6 +528,65 @@ function TextElement({
             strokeWidth={1}
             strokeDasharray="4 2"
             rx={6}
+            pointerEvents="none"
+          />
+          <ResizeHandles x={x} y={y} width={width} height={height} onResizeMouseDown={onResizeMouseDown} />
+        </>
+      )}
+    </g>
+  );
+}
+
+// Image element component
+interface ImageElementProps {
+  element: CanvasElement & { type: "image" };
+  isSelected: boolean;
+  onMouseDown: (e: React.MouseEvent) => void;
+  onResizeMouseDown: (e: React.MouseEvent, handle: "nw" | "ne" | "sw" | "se") => void;
+}
+
+function ImageElement({ element, isSelected, onMouseDown, onResizeMouseDown }: ImageElementProps) {
+  const { x, y, width, height, imageUrl } = element;
+
+  return (
+    <g>
+      {/* Image */}
+      <image
+        href={imageUrl}
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        preserveAspectRatio="none"
+        onMouseDown={onMouseDown}
+        style={{ cursor: "grab" }}
+      />
+
+      {/* Border overlay */}
+      <rect
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        fill="none"
+        stroke={isSelected ? "#ef4444" : "transparent"}
+        strokeWidth={isSelected ? 2 : 0}
+        pointerEvents="none"
+      />
+
+      {/* Selection indicators */}
+      {isSelected && (
+        <>
+          <rect
+            x={x - 4}
+            y={y - 4}
+            width={width + 8}
+            height={height + 8}
+            fill="none"
+            stroke="#ef4444"
+            strokeWidth={1}
+            strokeDasharray="4 2"
+            rx={4}
             pointerEvents="none"
           />
           <ResizeHandles x={x} y={y} width={width} height={height} onResizeMouseDown={onResizeMouseDown} />
