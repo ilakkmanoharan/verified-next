@@ -98,6 +98,11 @@ export function PhaseCanvas({
 
   const elements = phaseState?.elements ?? [];
 
+  // Derive the selected element if it is a text element — drives the format bar.
+  const selectedTextElement = selectedId
+    ? (elements.find((el) => el.id === selectedId && el.type === "text") as TextElement | undefined)
+    : undefined;
+
   // ---------------------------------------------------------------------------
   // Element mutation helpers
   // ---------------------------------------------------------------------------
@@ -254,6 +259,16 @@ export function PhaseCanvas({
       className="relative flex-1 overflow-auto bg-zinc-950"
       onClick={() => setSelectedId(null)}
     >
+      {/* Text format bar — sticky at the top; visible only when a text element is selected */}
+      {selectedTextElement && (
+        <TextFormatBar
+          element={selectedTextElement}
+          onUpdate={(patch) =>
+            updateElement(selectedTextElement.id, patch as Partial<CanvasElement>)
+          }
+        />
+      )}
+
       {/* Canvas surface — 1200 × 800 white-tinted board */}
       <div
         className="relative mx-auto my-8 rounded-lg border border-zinc-800 bg-white/[0.03]"
@@ -662,5 +677,146 @@ function DeleteButton({ onDelete }: { onDelete: () => void }) {
     >
       ×
     </button>
+  );
+}
+
+// ===========================================================================
+// Text format bar — sticky toolbar shown while a TextElement is selected
+// ===========================================================================
+
+const FONT_OPTIONS = [
+  { value: "sans-serif",        label: "Sans-serif" },
+  { value: "serif",             label: "Serif"      },
+  { value: "monospace",         label: "Mono"       },
+  { value: "Georgia, serif",    label: "Georgia"    },
+  { value: "Arial, sans-serif", label: "Arial"      },
+];
+
+// Preset swatches: white/gray/black + common accent colours
+const TEXT_COLOR_PRESETS = [
+  "#ffffff", "#d4d4d8", "#000000",
+  "#ef4444", "#f97316", "#eab308",
+  "#22c55e", "#3b82f6", "#a855f7",
+];
+
+interface TextFormatBarProps {
+  element: TextElement;
+  onUpdate: (patch: Partial<TextElement>) => void;
+}
+
+function TextFormatBar({ element, onUpdate }: TextFormatBarProps) {
+  const fontSize   = element.fontSize   ?? 16;
+  const fontFamily = element.fontFamily ?? "sans-serif";
+  const color      = element.color      ?? "#ffffff";
+  const isBold     = element.fontWeight === "bold";
+
+  // Prevent clicks inside the bar from bubbling up to the canvas deselect handler.
+  function stop(e: React.SyntheticEvent) { e.stopPropagation(); }
+
+  return (
+    <div
+      className="sticky top-0 z-20 flex shrink-0 flex-wrap items-center gap-3 border-b border-zinc-800 bg-zinc-900/95 px-4 py-1.5 backdrop-blur-sm"
+      onClick={stop}
+    >
+      {/* Font family */}
+      <select
+        value={fontFamily}
+        onChange={(e) => onUpdate({ fontFamily: e.target.value })}
+        onMouseDown={stop}
+        className="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs text-zinc-200 focus:outline-none"
+        aria-label="Font family"
+      >
+        {FONT_OPTIONS.map((f) => (
+          <option key={f.value} value={f.value}>{f.label}</option>
+        ))}
+      </select>
+
+      {/* Font size: − input + */}
+      <div className="flex items-center">
+        <button
+          onMouseDown={stop}
+          onClick={() => onUpdate({ fontSize: Math.max(fontSize - 2, 8) })}
+          className="flex h-6 w-6 items-center justify-center rounded-l border border-zinc-700 bg-zinc-800 text-sm text-zinc-300 hover:bg-zinc-700"
+          aria-label="Decrease font size"
+        >
+          −
+        </button>
+        <input
+          type="number"
+          min={8}
+          max={120}
+          value={fontSize}
+          onChange={(e) => {
+            const v = Math.max(8, Math.min(120, Number(e.target.value)));
+            if (!isNaN(v)) onUpdate({ fontSize: v });
+          }}
+          onMouseDown={stop}
+          className="h-6 w-10 border-y border-zinc-700 bg-zinc-800 text-center text-xs text-zinc-200 focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          aria-label="Font size"
+        />
+        <button
+          onMouseDown={stop}
+          onClick={() => onUpdate({ fontSize: Math.min(fontSize + 2, 120) })}
+          className="flex h-6 w-6 items-center justify-center rounded-r border border-zinc-700 bg-zinc-800 text-sm text-zinc-300 hover:bg-zinc-700"
+          aria-label="Increase font size"
+        >
+          +
+        </button>
+      </div>
+
+      {/* Bold toggle */}
+      <button
+        onMouseDown={stop}
+        onClick={() => onUpdate({ fontWeight: isBold ? "normal" : "bold" })}
+        aria-label="Bold"
+        aria-pressed={isBold}
+        className={[
+          "flex h-6 w-6 items-center justify-center rounded border text-xs font-bold",
+          isBold
+            ? "border-blue-500 bg-blue-500/20 text-blue-300"
+            : "border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700",
+        ].join(" ")}
+      >
+        B
+      </button>
+
+      {/* Divider */}
+      <div className="h-5 w-px bg-zinc-700" aria-hidden />
+
+      {/* Color swatches + custom picker */}
+      <div className="flex items-center gap-1" role="group" aria-label="Text color">
+        {TEXT_COLOR_PRESETS.map((c) => (
+          <button
+            key={c}
+            onMouseDown={stop}
+            onClick={() => onUpdate({ color: c })}
+            title={c}
+            aria-label={`Color ${c}`}
+            aria-pressed={color === c}
+            className={[
+              "h-4 w-4 rounded-full border-2 transition-transform hover:scale-110",
+              color === c ? "scale-110 border-white" : "border-transparent",
+            ].join(" ")}
+            style={{ backgroundColor: c }}
+          />
+        ))}
+
+        {/* Custom colour via native <input type="color"> */}
+        <label
+          title="Custom color"
+          className="relative flex h-4 w-4 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-zinc-500 hover:border-zinc-300"
+        >
+          <input
+            type="color"
+            value={color}
+            onChange={(e) => onUpdate({ color: e.target.value })}
+            onMouseDown={stop}
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            aria-label="Custom text color"
+          />
+          <span className="pointer-events-none text-[8px] text-zinc-400">+</span>
+        </label>
+      </div>
+    </div>
   );
 }
