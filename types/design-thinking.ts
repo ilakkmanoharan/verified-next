@@ -3,25 +3,43 @@ import type { Timestamp } from "firebase/firestore";
 // Phase identifier type
 export type PhaseId = "empathize" | "define" | "ideate" | "prototype" | "test";
 
-// Canvas element base type
-export interface CanvasElement {
+// Shape kind type
+export type ShapeKind = "rectangle" | "line" | "square" | "circle";
+
+// Canvas element base properties
+interface CanvasElementBase {
   id: string;
-  type: "shape" | "text" | "image";
   x: number;
   y: number;
   width: number;
   height: number;
-  // Shape-specific
-  shapeKind?: "rectangle" | "line" | "square" | "circle";
-  // Text-specific
-  text?: string;
+}
+
+// Shape element
+export interface ShapeElement extends CanvasElementBase {
+  type: "shape";
+  shapeKind: ShapeKind;
+  color?: string;
+}
+
+// Text element
+export interface TextElement extends CanvasElementBase {
+  type: "text";
+  text: string;
   fontFamily?: string;
   fontSize?: number;
   color?: string;
   fontWeight?: string;
-  // Image-specific
-  imageUrl?: string;
 }
+
+// Image element
+export interface ImageElement extends CanvasElementBase {
+  type: "image";
+  imageUrl: string;
+}
+
+// Discriminated union of all canvas elements
+export type CanvasElement = ShapeElement | TextElement | ImageElement;
 
 // Per-phase canvas state
 export interface PhaseState {
