@@ -1,6 +1,13 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
+    // Design-thinking uploads: only the owning user may read or write.
+    // Path: users/{userId}/design-thinking/{taskId}/{filename}
+    match /users/{userId}/design-thinking/{allPaths=**} {
+      allow read, write, delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // All other user files (e.g. profile photos): public read, owner write.
     match /users/{userId}/{allPaths=**} {
       allow read: if true;
       allow write, delete: if request.auth != null && request.auth.uid == userId;
