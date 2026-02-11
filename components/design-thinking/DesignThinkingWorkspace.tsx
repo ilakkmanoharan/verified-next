@@ -73,6 +73,8 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
     "elements" | "text" | "uploads" | "tools"
   >("elements");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
+  // Timestamp of the last successful write to Firestore (shown in the top bar).
+  const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
 
   // Undo/redo stacks per phase
   const undoStack = useRef<Record<string, PhaseMap[]>>({});
@@ -103,6 +105,42 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
     };
   }, []);
 
+  // ---------------------------------------------------------------------------
+  // beforeunload — warn the user if they try to close/navigate away while
+  // there are unsaved changes. Uses a ref to avoid re-registering the listener
+  // on every saveStatus change.
+  // ---------------------------------------------------------------------------
+
+  const saveStatusRef = useRef(saveStatus);
+  useEffect(() => { saveStatusRef.current = saveStatus; }, [saveStatus]);
+
+  useEffect(() => {
+    function handleBeforeUnload(e: BeforeUnloadEvent) {
+      if (saveStatusRef.current === "unsaved") {
+        e.preventDefault();
+        // Some browsers require returnValue to trigger the native dialog.
+        e.returnValue = "";
+      }
+    }
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, []); // registers once; reads live status via ref
+
+  // ---------------------------------------------------------------------------
+  // Ctrl/Cmd+S keyboard shortcut — explicit save from anywhere in the page
+  // ---------------------------------------------------------------------------
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+        e.preventDefault();
+        save();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [save]);
+
   const triggerAutoSave = useCallback(() => {
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     setSaveStatus("unsaved");
@@ -114,6 +152,7 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
           phases: latestPhases.current,
         });
         setSaveStatus("saved");
+        setLastSavedAt(new Date());
       } catch {
         setSaveStatus("error");
       }
@@ -135,6 +174,7 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
           phases: phasesOverride ?? latestPhases.current,
         });
         setSaveStatus("saved");
+        setLastSavedAt(new Date());
       } catch {
         setSaveStatus("error");
       }
@@ -247,6 +287,7 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
       <WorkspaceTopBar
         title={title}
         saveStatus={saveStatus}
+        lastSavedAt={lastSavedAt}
         canUndo={canUndo}
         canRedo={canRedo}
         onTitleChange={handleTitleChange}
