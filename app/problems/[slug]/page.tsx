@@ -108,7 +108,7 @@ export default function ProblemDetailPage() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-12 text-center">
         <h1 className="text-xl font-semibold text-white">Problem not found</h1>
-        <Link href="/problems" className="mt-4 inline-block text-blue-400 hover:underline">
+        <Link href="/problems-new" className="mt-4 inline-block text-blue-400 hover:underline">
           Back to Problem List
         </Link>
       </div>

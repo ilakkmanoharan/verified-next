@@ -31,7 +31,7 @@ export function Navbar() {
           {user ? (
             <>
               <Link
-                href="/problems"
+                href="/problems-new"
                 className="text-sm text-zinc-300 hover:text-white"
               >
                 Problems

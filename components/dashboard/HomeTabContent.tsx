@@ -211,7 +211,7 @@ export function HomeTabContent() {
           Solve problems with an integrated code editor, test cases, and run results.
         </p>
         <Link
-          href="/problems"
+          href="/problems-new"
           className="mt-4 inline-flex items-center gap-2 rounded-lg border border-zinc-600 px-4 py-2 text-sm font-medium text-zinc-300 hover:bg-zinc-800"
         >
           Problem List

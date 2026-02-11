@@ -1,0 +1,23 @@
+"use client";
+
+import Link from "next/link";
+
+export function LabsTabContent() {
+  return (
+    <div className="space-y-6">
+      <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
+        <h2 className="text-lg font-semibold text-white">Patterns & Algorithms</h2>
+        <p className="mt-2 text-sm text-zinc-400">
+          Solve problems with an integrated code editor, test cases, and run results.
+        </p>
+        <Link
+          href="/problems-new"
+          className="mt-4 inline-flex items-center gap-2 rounded-lg border border-zinc-600 px-4 py-2 text-sm font-medium text-zinc-300 hover:bg-zinc-800"
+        >
+          Patterns & Algorithms
+          <span className="text-zinc-500">→</span>
+        </Link>
+      </section>
+    </div>
+  );
+}
