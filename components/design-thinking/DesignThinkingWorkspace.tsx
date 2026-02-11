@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useCallback, useRef } from "react";
-import Link from "next/link";
 import { updateDesignThinkingTask } from "@/lib/firebase/firestore-design-thinking";
 import {
   PHASE_INFO,
@@ -170,26 +169,40 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
 
         {/* Main area: phase tabs + canvas */}
         <main className="flex flex-1 flex-col overflow-hidden">
-          {/* Phase tabs */}
-          <div className="flex shrink-0 border-b border-zinc-800 bg-zinc-900/60">
-            {PHASE_INFO.map((phase) => (
-              <button
-                key={phase.id}
-                onClick={() => setActivePhase(phase.id)}
-                className={[
-                  "px-5 py-3 text-sm font-medium transition-colors",
-                  activePhase === phase.id
-                    ? "border-b-2 border-blue-500 text-white"
-                    : "text-zinc-400 hover:text-zinc-200",
-                ].join(" ")}
-              >
-                {phase.label}
-              </button>
-            ))}
+          {/* Phase tabs — numbered step strip */}
+          <div className="flex shrink-0 items-stretch border-b border-zinc-800 bg-zinc-900/60">
+            {PHASE_INFO.map((phase, idx) => {
+              const isActive = activePhase === phase.id;
+              return (
+                <button
+                  key={phase.id}
+                  onClick={() => setActivePhase(phase.id)}
+                  className={[
+                    "group flex items-center gap-2 px-5 py-3 text-sm font-medium transition-colors",
+                    isActive
+                      ? "border-b-2 border-blue-500 text-white"
+                      : "text-zinc-400 hover:text-zinc-200",
+                  ].join(" ")}
+                  aria-current={isActive ? "page" : undefined}
+                >
+                  <span
+                    className={[
+                      "flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold",
+                      isActive
+                        ? "bg-blue-600 text-white"
+                        : "bg-zinc-700 text-zinc-400 group-hover:bg-zinc-600",
+                    ].join(" ")}
+                  >
+                    {idx + 1}
+                  </span>
+                  {phase.label}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Phase info header */}
-          <PhaseInfoBanner phaseId={activePhase} />
+          {/* Phase info panel — resets to expanded on every tab switch via key */}
+          <PhaseInfoBanner key={activePhase} phaseId={activePhase} />
 
           {/* Canvas area */}
           <PhaseCanvas
@@ -206,29 +219,59 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
 }
 
 // ---------------------------------------------------------------------------
-// Phase info banner (shows phase description and goal)
+// Phase info panel
+//
+// Displays the exact spec copy (heading, bullet list, goal) for the active
+// phase. Defaults to expanded. Use `key={phaseId}` in the parent to reset
+// the expanded state each time the user switches phases.
 // ---------------------------------------------------------------------------
 
 function PhaseInfoBanner({ phaseId }: { phaseId: PhaseId }) {
-  const [expanded, setExpanded] = useState(false);
+  // Default open so the spec copy is immediately visible on every phase switch.
+  const [expanded, setExpanded] = useState(true);
+
   const info = PHASE_INFO.find((p) => p.id === phaseId)!;
+  const phaseIndex = PHASE_IDS.indexOf(phaseId) + 1;
 
   return (
-    <div className="shrink-0 border-b border-zinc-800 bg-zinc-900/30 px-6 py-3">
+    <div className="shrink-0 border-b border-zinc-800 bg-zinc-900/40">
+      {/* Heading row — click to collapse/expand */}
       <button
         onClick={() => setExpanded((e) => !e)}
-        className="flex items-center gap-2 text-left"
+        className="flex w-full items-center justify-between px-6 py-3 text-left"
+        aria-expanded={expanded}
       >
-        <span className="font-semibold text-white">{info.label}</span>
-        <span className="text-xs text-zinc-500">{expanded ? "▲" : "▼"}</span>
+        <div className="flex items-center gap-3">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
+            {phaseIndex}
+          </span>
+          <span className="font-semibold text-white">{info.label}</span>
+          <span className="hidden text-xs text-zinc-500 sm:inline">
+            Phase {phaseIndex} of {PHASE_IDS.length}
+          </span>
+        </div>
+        <span className="text-xs text-zinc-500" aria-hidden>
+          {expanded ? "▲ collapse" : "▼ expand"}
+        </span>
       </button>
+
+      {/* Body — bullet list + goal */}
       {expanded && (
-        <div className="mt-2 space-y-1 text-sm text-zinc-400">
-          {info.description.map((line, i) => (
-            <p key={i}>{line}</p>
-          ))}
-          <p className="mt-2 text-zinc-300">
-            <span className="font-medium text-white">Goal:</span> {info.goal}
+        <div className="px-6 pb-4 pt-0 ml-9">
+          <ul className="space-y-1.5" role="list">
+            {info.description.map((line, i) => (
+              <li key={i} className="flex items-start gap-2 text-sm text-zinc-400">
+                <span
+                  className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-500"
+                  aria-hidden
+                />
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-sm">
+            <span className="font-semibold text-white">Goal:</span>{" "}
+            <span className="text-zinc-300">{info.goal}</span>
           </p>
         </div>
       )}
