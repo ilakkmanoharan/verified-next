@@ -1,8 +1,13 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import type { DesignThinkingTask, PhaseId, PhaseState } from "@/types/design-thinking";
+import type { DesignThinkingTask, PhaseId, PhaseState, ShapeKind, CanvasElement } from "@/types/design-thinking";
 import { PhaseContent } from "./PhaseContent";
+
+// Generate unique ID for canvas elements
+function generateId(): string {
+  return `el_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+}
 
 interface DesignThinkingWorkspaceProps {
   task: DesignThinkingTask & { id: string };
@@ -164,6 +169,36 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
     };
   }, []);
 
+  // Add shape element to current phase canvas
+  const addShapeElement = (shapeKind: ShapeKind) => {
+    // Default positions and sizes for different shapes
+    const shapeDefaults: Record<ShapeKind, { width: number; height: number }> = {
+      rectangle: { width: 200, height: 100 },
+      square: { width: 100, height: 100 },
+      circle: { width: 100, height: 100 },
+      line: { width: 150, height: 2 },
+    };
+
+    const defaults = shapeDefaults[shapeKind];
+
+    const newElement: CanvasElement = {
+      id: generateId(),
+      type: "shape",
+      shapeKind,
+      x: 100, // Default x position
+      y: 100, // Default y position
+      width: defaults.width,
+      height: defaults.height,
+      color: "#3b82f6", // Default blue color
+    };
+
+    // Add to current phase state
+    const updatedElements = [...currentPhaseState.elements, newElement];
+    updatePhaseState(currentPhase, { elements: updatedElements });
+
+    console.log(`Added ${shapeKind} to ${currentPhase} phase:`, newElement);
+  };
+
   return (
     <div className="flex h-screen flex-col bg-zinc-950">
       {/* Top Bar */}
@@ -297,17 +332,41 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
               {sidebarTab === "elements" && (
                 <div className="space-y-2">
                   <h3 className="mb-3 text-sm font-semibold text-white">Basic Shapes</h3>
-                  <button className="w-full rounded-lg border border-zinc-700 bg-zinc-800 p-3 text-left text-sm text-zinc-300 hover:bg-zinc-700">
-                    Rectangle
+                  <button
+                    onClick={() => addShapeElement("rectangle")}
+                    className="flex w-full items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-800 p-3 text-left text-sm text-zinc-300 transition-colors hover:bg-zinc-700 hover:border-blue-500"
+                  >
+                    <svg className="h-6 w-6 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <rect x="4" y="6" width="16" height="12" strokeWidth={2} rx="2" />
+                    </svg>
+                    <span>Rectangle</span>
                   </button>
-                  <button className="w-full rounded-lg border border-zinc-700 bg-zinc-800 p-3 text-left text-sm text-zinc-300 hover:bg-zinc-700">
-                    Line
+                  <button
+                    onClick={() => addShapeElement("line")}
+                    className="flex w-full items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-800 p-3 text-left text-sm text-zinc-300 transition-colors hover:bg-zinc-700 hover:border-blue-500"
+                  >
+                    <svg className="h-6 w-6 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <line x1="4" y1="12" x2="20" y2="12" strokeWidth={2} strokeLinecap="round" />
+                    </svg>
+                    <span>Line</span>
                   </button>
-                  <button className="w-full rounded-lg border border-zinc-700 bg-zinc-800 p-3 text-left text-sm text-zinc-300 hover:bg-zinc-700">
-                    Square
+                  <button
+                    onClick={() => addShapeElement("square")}
+                    className="flex w-full items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-800 p-3 text-left text-sm text-zinc-300 transition-colors hover:bg-zinc-700 hover:border-blue-500"
+                  >
+                    <svg className="h-6 w-6 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <rect x="6" y="6" width="12" height="12" strokeWidth={2} rx="2" />
+                    </svg>
+                    <span>Square</span>
                   </button>
-                  <button className="w-full rounded-lg border border-zinc-700 bg-zinc-800 p-3 text-left text-sm text-zinc-300 hover:bg-zinc-700">
-                    Circle
+                  <button
+                    onClick={() => addShapeElement("circle")}
+                    className="flex w-full items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-800 p-3 text-left text-sm text-zinc-300 transition-colors hover:bg-zinc-700 hover:border-blue-500"
+                  >
+                    <svg className="h-6 w-6 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <circle cx="12" cy="12" r="6" strokeWidth={2} />
+                    </svg>
+                    <span>Circle</span>
                   </button>
                 </div>
               )}
@@ -402,21 +461,44 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
                   Phase: <span className="font-semibold capitalize">{currentPhase}</span> |
                   Elements: <span className="font-semibold">{currentPhaseState.elements.length}</span>
                 </div>
-                <div className="h-[600px] rounded border border-zinc-300 bg-zinc-50">
-                  <div className="flex h-full items-center justify-center text-zinc-400">
-                    {currentPhaseState.elements.length === 0 ? (
+                <div className="relative h-[600px] rounded border border-zinc-300 bg-zinc-50">
+                  {currentPhaseState.elements.length === 0 ? (
+                    <div className="flex h-full items-center justify-center text-zinc-400">
                       <div className="text-center">
-                        <p>Canvas area - elements will be rendered here</p>
+                        <p>Canvas area - Click shapes in the sidebar to add elements</p>
                         <p className="mt-2 text-sm">
                           Switch between phase tabs to see phase-specific state
                         </p>
                       </div>
-                    ) : (
-                      <div>
-                        {currentPhaseState.elements.length} element(s) in this phase
+                    </div>
+                  ) : (
+                    <div className="p-4">
+                      {/* Simple element list preview */}
+                      <div className="space-y-2">
+                        <p className="text-sm font-medium text-zinc-600">
+                          Elements in this phase:
+                        </p>
+                        {currentPhaseState.elements.map((element, index) => (
+                          <div
+                            key={element.id}
+                            className="flex items-center gap-3 rounded border border-zinc-300 bg-white p-2 text-sm text-zinc-700"
+                          >
+                            <span className="font-medium text-blue-600">#{index + 1}</span>
+                            {element.type === "shape" && (
+                              <span className="capitalize">
+                                {element.shapeKind} ({element.width}×{element.height})
+                              </span>
+                            )}
+                            {element.type === "text" && <span>Text: {element.text}</span>}
+                            {element.type === "image" && <span>Image</span>}
+                            <span className="ml-auto text-xs text-zinc-500">
+                              x:{element.x} y:{element.y}
+                            </span>
+                          </div>
+                        ))}
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
