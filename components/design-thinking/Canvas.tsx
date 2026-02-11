@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import type { CanvasElement } from "@/types/design-thinking";
 
 interface CanvasProps {
@@ -28,6 +28,8 @@ export function Canvas({ elements, selectedElementId, onSelectElement, onUpdateE
     elementStartWidth: number;
     elementStartHeight: number;
   } | null>(null);
+
+  const [editingTextId, setEditingTextId] = useState<string | null>(null);
 
   const handleMouseDown = (e: React.MouseEvent, element: CanvasElement) => {
     e.stopPropagation();
@@ -190,7 +192,16 @@ export function Canvas({ elements, selectedElementId, onSelectElement, onUpdateE
                 key={element.id}
                 element={element}
                 isSelected={element.id === selectedElementId}
+                isEditing={element.id === editingTextId}
                 onMouseDown={(e) => handleMouseDown(e, element)}
+                onDoubleClick={() => {
+                  onSelectElement(element.id);
+                  setEditingTextId(element.id);
+                }}
+                onTextChange={(newText) => {
+                  onUpdateElement(element.id, { text: newText });
+                }}
+                onEditEnd={() => setEditingTextId(null)}
                 onResizeMouseDown={(e, handle) => handleResizeMouseDown(e, element, handle)}
               />
             );
@@ -403,13 +414,41 @@ function ShapeElement({ element, isSelected, onMouseDown, onResizeMouseDown }: S
 interface TextElementProps {
   element: CanvasElement & { type: "text" };
   isSelected: boolean;
+  isEditing: boolean;
   onMouseDown: (e: React.MouseEvent) => void;
+  onDoubleClick: () => void;
+  onTextChange: (newText: string) => void;
+  onEditEnd: () => void;
   onResizeMouseDown: (e: React.MouseEvent, handle: "nw" | "ne" | "sw" | "se") => void;
 }
 
-function TextElement({ element, isSelected, onMouseDown, onResizeMouseDown }: TextElementProps) {
+function TextElement({
+  element,
+  isSelected,
+  isEditing,
+  onMouseDown,
+  onDoubleClick,
+  onTextChange,
+  onEditEnd,
+  onResizeMouseDown,
+}: TextElementProps) {
   const { x, y, width, height, text, fontFamily, fontSize, color, fontWeight } = element;
   const textColor = color || "#1f2937";
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Focus input when entering edit mode
+  useEffect(() => {
+    if (isEditing && inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  }, [isEditing]);
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      onEditEnd();
+    }
+  };
 
   return (
     <g>
@@ -423,25 +462,51 @@ function TextElement({ element, isSelected, onMouseDown, onResizeMouseDown }: Te
         stroke={isSelected ? "#ef4444" : "#d1d5db"}
         strokeWidth={isSelected ? 2 : 1}
         rx={4}
-        onMouseDown={onMouseDown}
-        style={{ cursor: "grab" }}
+        onMouseDown={isEditing ? undefined : onMouseDown}
+        onDoubleClick={onDoubleClick}
+        style={{ cursor: isEditing ? "text" : "grab" }}
       />
 
-      {/* Text content */}
-      <text
-        x={x + 8}
-        y={y + fontSize! + 8}
-        fontFamily={fontFamily || "Arial"}
-        fontSize={fontSize || 16}
-        fontWeight={fontWeight || "normal"}
-        fill={textColor}
-        pointerEvents="none"
-      >
-        {text}
-      </text>
+      {/* Text content or input */}
+      {isEditing ? (
+        <foreignObject x={x} y={y} width={width} height={height}>
+          <textarea
+            ref={inputRef}
+            value={text}
+            onChange={(e) => onTextChange(e.target.value)}
+            onBlur={onEditEnd}
+            onKeyDown={handleKeyDown}
+            style={{
+              width: "100%",
+              height: "100%",
+              padding: "8px",
+              border: "none",
+              outline: "none",
+              resize: "none",
+              fontFamily: fontFamily || "Arial",
+              fontSize: `${fontSize || 16}px`,
+              fontWeight: fontWeight || "normal",
+              color: textColor,
+              backgroundColor: "transparent",
+            }}
+          />
+        </foreignObject>
+      ) : (
+        <text
+          x={x + 8}
+          y={y + (fontSize || 16) + 8}
+          fontFamily={fontFamily || "Arial"}
+          fontSize={fontSize || 16}
+          fontWeight={fontWeight || "normal"}
+          fill={textColor}
+          pointerEvents="none"
+        >
+          {text}
+        </text>
+      )}
 
       {/* Selection indicators */}
-      {isSelected && (
+      {isSelected && !isEditing && (
         <>
           <rect
             x={x - 4}
