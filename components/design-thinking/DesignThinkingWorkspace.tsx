@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useRouter } from "next/navigation";
 import type { DesignThinkingTask, PhaseId, PhaseState, ShapeKind, CanvasElement } from "@/types/design-thinking";
 import { PhaseContent } from "./PhaseContent";
 import { Canvas } from "./Canvas";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { storage } from "@/lib/firebase/app";
 import { useAuth } from "@/lib/firebase/auth";
+import { createDesignThinkingTask } from "@/lib/firebase/firestore";
 
 // Generate unique ID for canvas elements
 function generateId(): string {
@@ -23,6 +25,7 @@ type SaveStatus = "idle" | "saving" | "saved" | "error";
 
 export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWorkspaceProps) {
   const { user } = useAuth();
+  const router = useRouter();
   const [currentPhase, setCurrentPhase] = useState<PhaseId>("empathize");
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("elements");
@@ -469,6 +472,35 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
     console.log(`Pasted ${newElements.length} element(s) to ${currentPhase} phase`);
   };
 
+  // Create new task and navigate to it
+  const handleNewTask = async () => {
+    if (!user) return;
+
+    // Check for unsaved changes
+    if (saveStatus === "saving" || saveStatus === "error") {
+      const confirmed = window.confirm(
+        "You have unsaved changes. Are you sure you want to create a new task? Any unsaved work will be lost."
+      );
+      if (!confirmed) return;
+    }
+
+    try {
+      // Create new task with default title and empty phases
+      const newTaskId = await createDesignThinkingTask({
+        userId: user.uid,
+        title: "Untitled Design Thinking Task",
+      });
+
+      console.log(`Created new task: ${newTaskId}`);
+
+      // Navigate to new task
+      router.push(`/design-thinking/${newTaskId}`);
+    } catch (error) {
+      console.error("Failed to create new task:", error);
+      alert("Failed to create new task. Please try again.");
+    }
+  };
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -582,8 +614,14 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
         </div>
 
         <div className="flex items-center gap-4">
-          {/* File Menu */}
-          <button className="text-sm text-zinc-400 hover:text-white">File</button>
+          {/* New Task Button */}
+          <button
+            onClick={handleNewTask}
+            className="rounded-lg border border-zinc-700 px-3 py-1.5 text-sm text-zinc-300 hover:bg-zinc-800 hover:text-white"
+            title="Create new design thinking task"
+          >
+            New
+          </button>
 
           {/* Save Button */}
           <button
