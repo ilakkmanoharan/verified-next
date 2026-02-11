@@ -18,6 +18,7 @@ import type { UserRecord, UserRecordInput } from "@/types/user";
 import type { Profile, ProfileInput } from "@/types/profile";
 import type { Test, Question, TestAttempt } from "@/types/test";
 import type { CodingProblem, Submission } from "@/types/problem";
+import type { DesignThinkingTask } from "@/types/design-thinking";
 
 export function getUserRef(uid: string): DocumentReference {
   return doc(db, "users", uid);
@@ -246,4 +247,67 @@ export async function getTestAttemptsForUser(
   );
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({ id: d.id, ...d.data() } as TestAttempt & { id: string }));
+}
+
+// ----- Design Thinking Tasks -----
+
+export function getDesignThinkingTaskRef(id: string): DocumentReference {
+  return doc(db, "designThinkingTasks", id);
+}
+
+export async function getDesignThinkingTask(id: string): Promise<(DesignThinkingTask & { id: string }) | null> {
+  const snap = await getDoc(getDesignThinkingTaskRef(id));
+  if (!snap.exists()) return null;
+  return { id: snap.id, ...snap.data() } as DesignThinkingTask & { id: string };
+}
+
+export async function createDesignThinkingTask(data: {
+  userId: string;
+  title: string;
+}): Promise<string> {
+  const ref = collection(db, "designThinkingTasks");
+  const docRef = await addDoc(ref, {
+    userId: data.userId,
+    title: data.title,
+    type: "design_thinking",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    phases: {
+      empathize: { elements: [] },
+      define: { elements: [] },
+      ideate: { elements: [] },
+      prototype: { elements: [] },
+      test: { elements: [] },
+    },
+  });
+  return docRef.id;
+}
+
+export async function updateDesignThinkingTask(
+  id: string,
+  data: Partial<Pick<DesignThinkingTask, "title" | "phases">>
+): Promise<void> {
+  const ref = getDesignThinkingTaskRef(id);
+  await setDoc(
+    ref,
+    {
+      ...data,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+}
+
+export async function getDesignThinkingTasksForUser(
+  userId: string
+): Promise<(DesignThinkingTask & { id: string })[]> {
+  const ref = collection(db, "designThinkingTasks");
+  const q = query(
+    ref,
+    where("userId", "==", userId),
+    orderBy("updatedAt", "desc"),
+    limit(50)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() } as DesignThinkingTask & { id: string }));
 }

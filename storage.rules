@@ -5,5 +5,10 @@ service firebase.storage {
       allow read: if true;
       allow write, delete: if request.auth != null && request.auth.uid == userId;
     }
+
+    // Design thinking uploads: only owner can read/write their files
+    match /users/{userId}/design-thinking/{taskId}/{allPaths=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
   }
 }

@@ -18,6 +18,20 @@ export function LabsTabContent() {
           <span className="text-zinc-500">→</span>
         </Link>
       </section>
+
+      <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
+        <h2 className="text-lg font-semibold text-white">Design Thinking</h2>
+        <p className="mt-2 text-sm text-zinc-400">
+          Work through five design thinking phases with a visual canvas for flowcharts, diagrams, and artifacts.
+        </p>
+        <Link
+          href="/design-thinking"
+          className="mt-4 inline-flex items-center gap-2 rounded-lg border border-zinc-600 px-4 py-2 text-sm font-medium text-zinc-300 hover:bg-zinc-800"
+        >
+          Design Thinking
+          <span className="text-zinc-500">→</span>
+        </Link>
+      </section>
     </div>
   );
 }
