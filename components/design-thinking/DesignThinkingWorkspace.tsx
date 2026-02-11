@@ -51,6 +51,9 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
+  // Clipboard for cut/copy/paste
+  const [clipboard, setClipboard] = useState<CanvasElement[]>([]);
+
   // Undo/Redo history per phase
   const [history, setHistory] = useState<Record<PhaseId, { past: PhaseState[]; future: PhaseState[] }>>({
     empathize: { past: [], future: [] },
@@ -421,6 +424,51 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
     console.log(`Deleted element ${selectedElementId} from ${currentPhase} phase`);
   };
 
+  // Copy selected element to clipboard
+  const handleCopy = () => {
+    if (!selectedElementId) return;
+
+    const elementToCopy = currentPhaseState.elements.find((el) => el.id === selectedElementId);
+    if (!elementToCopy) return;
+
+    setClipboard([elementToCopy]);
+    console.log(`Copied element ${selectedElementId} to clipboard`);
+  };
+
+  // Cut selected element (copy then delete)
+  const handleCut = () => {
+    if (!selectedElementId) return;
+
+    const elementToCut = currentPhaseState.elements.find((el) => el.id === selectedElementId);
+    if (!elementToCut) return;
+
+    setClipboard([elementToCut]);
+    handleDeleteElement();
+    console.log(`Cut element ${selectedElementId} to clipboard`);
+  };
+
+  // Paste clipboard elements to canvas
+  const handlePaste = () => {
+    if (clipboard.length === 0) return;
+
+    const newElements = clipboard.map((el) => ({
+      ...el,
+      id: generateId(), // New ID
+      x: el.x + 20, // Offset position
+      y: el.y + 20, // Offset position
+    }));
+
+    const updatedElements = [...currentPhaseState.elements, ...newElements];
+    updatePhaseState(currentPhase, { elements: updatedElements });
+
+    // Select the first pasted element
+    if (newElements.length > 0) {
+      setSelectedElementId(newElements[0].id);
+    }
+
+    console.log(`Pasted ${newElements.length} element(s) to ${currentPhase} phase`);
+  };
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -438,6 +486,27 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
         return;
       }
 
+      // Copy: Ctrl+C (or Cmd+C on Mac)
+      if ((e.ctrlKey || e.metaKey) && e.key === "c" && selectedElementId) {
+        e.preventDefault();
+        handleCopy();
+        return;
+      }
+
+      // Cut: Ctrl+X (or Cmd+X on Mac)
+      if ((e.ctrlKey || e.metaKey) && e.key === "x" && selectedElementId) {
+        e.preventDefault();
+        handleCut();
+        return;
+      }
+
+      // Paste: Ctrl+V (or Cmd+V on Mac)
+      if ((e.ctrlKey || e.metaKey) && e.key === "v" && clipboard.length > 0) {
+        e.preventDefault();
+        handlePaste();
+        return;
+      }
+
       // Delete or Backspace key
       if ((e.key === "Delete" || e.key === "Backspace") && selectedElementId) {
         // Prevent default browser behavior (e.g., navigate back)
@@ -448,7 +517,7 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedElementId, currentPhase, currentPhaseState, canUndo, canRedo]);
+  }, [selectedElementId, currentPhase, currentPhaseState, canUndo, canRedo, clipboard]);
 
   return (
     <div className="flex h-screen flex-col bg-zinc-950">
@@ -554,6 +623,55 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
                   strokeLinejoin="round"
                   strokeWidth={2}
                   d="M21 10h-10a8 8 0 00-8 8v2M21 10l-6 6m6-6l-6-6"
+                />
+              </svg>
+            </button>
+          </div>
+
+          {/* Cut/Copy/Paste */}
+          <div className="flex gap-2 border-l border-zinc-700 pl-4">
+            <button
+              onClick={handleCut}
+              disabled={!selectedElementId}
+              className="rounded p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-400"
+              title={`Cut (${navigator.platform.includes("Mac") ? "⌘X" : "Ctrl+X"})`}
+            >
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879M12 12L9.121 9.121m0 5.758a3 3 0 10-4.243 4.243 3 3 0 004.243-4.243zm0-5.758a3 3 0 10-4.243-4.243 3 3 0 004.243 4.243z"
+                />
+              </svg>
+            </button>
+            <button
+              onClick={handleCopy}
+              disabled={!selectedElementId}
+              className="rounded p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-400"
+              title={`Copy (${navigator.platform.includes("Mac") ? "⌘C" : "Ctrl+C"})`}
+            >
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                />
+              </svg>
+            </button>
+            <button
+              onClick={handlePaste}
+              disabled={clipboard.length === 0}
+              className="rounded p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-400"
+              title={`Paste (${navigator.platform.includes("Mac") ? "⌘V" : "Ctrl+V"})`}
+            >
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
                 />
               </svg>
             </button>
