@@ -297,3 +297,17 @@ export async function updateDesignThinkingTask(
     { merge: true }
   );
 }
+
+export async function getDesignThinkingTasksForUser(
+  userId: string
+): Promise<(DesignThinkingTask & { id: string })[]> {
+  const ref = collection(db, "designThinkingTasks");
+  const q = query(
+    ref,
+    where("userId", "==", userId),
+    orderBy("updatedAt", "desc"),
+    limit(50)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() } as DesignThinkingTask & { id: string }));
+}
