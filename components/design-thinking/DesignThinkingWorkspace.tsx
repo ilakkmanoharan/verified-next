@@ -1,7 +1,11 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect } from "react";
-import { updateDesignThinkingTask } from "@/lib/firebase/firestore-design-thinking";
+import { useRouter } from "next/navigation";
+import {
+  updateDesignThinkingTask,
+  createDesignThinkingTask,
+} from "@/lib/firebase/firestore-design-thinking";
 import {
   PHASE_INFO,
   PHASE_IDS,
@@ -13,6 +17,7 @@ import type {
   PhaseMap,
   PhaseState,
 } from "@/types/design-thinking";
+import { useAuth } from "@/contexts/AuthContext";
 import { WorkspaceTopBar } from "./WorkspaceTopBar";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 import { PhaseCanvas } from "./PhaseCanvas";
@@ -61,6 +66,9 @@ interface Props {
 }
 
 export function DesignThinkingWorkspace({ initialTask }: Props) {
+  const router = useRouter();
+  const { user } = useAuth();
+
   const [title, setTitle] = useState(initialTask.title);
   // Normalize on load so every phase always has an elements array, even when
   // the Firestore document was created before this schema was finalized.
@@ -213,6 +221,34 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
   }, [save]);
 
   // ---------------------------------------------------------------------------
+  // New task — create a fresh task in Firestore then navigate to it.
+  // If there are unsaved changes, ask the user to confirm before leaving.
+  // ---------------------------------------------------------------------------
+
+  const handleNew = useCallback(async () => {
+    if (!user) return;
+
+    if (saveStatusRef.current === "unsaved") {
+      const ok = window.confirm(
+        "You have unsaved changes. Create a new workspace anyway?"
+      );
+      if (!ok) return;
+    }
+
+    try {
+      const newId = await createDesignThinkingTask({
+        userId: user.uid,
+        title: "Untitled design",
+        type: "design_thinking",
+        phases: emptyPhaseMap(),
+      });
+      router.push(`/design-thinking/${newId}`);
+    } catch {
+      router.push("/design-thinking");
+    }
+  }, [user, router]);
+
+  // ---------------------------------------------------------------------------
   // Phase canvas state changes
   // ---------------------------------------------------------------------------
 
@@ -346,9 +382,7 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
         onSave={() => save()}
         onUndo={handleUndo}
         onRedo={handleRedo}
-        onNew={() => {
-          window.location.href = "/design-thinking";
-        }}
+        onNew={handleNew}
       />
 
       {/* Body: sidebar + main */}
