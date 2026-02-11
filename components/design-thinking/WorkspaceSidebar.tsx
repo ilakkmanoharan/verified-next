@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { uploadDesignThinkingImage } from "@/lib/firebase/storage-design-thinking";
-import type { PhaseId, PhaseMap, ShapeKind, ShapeElement } from "@/types/design-thinking";
+import type { PhaseId, PhaseMap, ShapeKind, ShapeElement, ImageElement } from "@/types/design-thinking";
 
 // ---------------------------------------------------------------------------
 // Sidebar tab IDs
@@ -439,13 +439,15 @@ interface UploadedImage {
   name: string;
 }
 
-function UploadsPanel({ taskId }: UploadsPanelProps) {
+function UploadsPanel({ taskId, activePhase, phases, onPhasesChange }: UploadsPanelProps) {
   const { user } = useAuth();
 
   const [uploaded, setUploaded] = useState<UploadedImage[]>([]);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  // Track URL of the most-recently placed image for 600 ms of visual feedback.
+  const [justPlaced, setJustPlaced] = useState<string | null>(null);
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -471,6 +473,31 @@ function UploadsPanel({ taskId }: UploadsPanelProps) {
       // Reset so the same file can be re-selected.
       e.target.value = "";
     }
+  }
+
+  function placeOnCanvas(url: string) {
+    const id = crypto.randomUUID();
+    const elementCount = phases[activePhase]?.elements.length ?? 0;
+    const { x, y } = getPlacementOffset(elementCount);
+    const element: ImageElement = {
+      id,
+      type: "image",
+      imageUrl: url,
+      x,
+      y,
+      width: 200,
+      height: 150,
+    };
+    onPhasesChange({
+      ...phases,
+      [activePhase]: {
+        ...phases[activePhase],
+        elements: [...phases[activePhase].elements, element],
+      },
+    });
+    // Brief highlight feedback.
+    setJustPlaced(url);
+    setTimeout(() => setJustPlaced(null), 600);
   }
 
   return (
@@ -509,36 +536,52 @@ function UploadsPanel({ taskId }: UploadsPanelProps) {
       {/* Error message */}
       {error && <p className="text-xs text-red-400">{error}</p>}
 
-      {/* Uploaded images — thumbnails shown; Phase 23 will add "place on canvas" */}
+      {/* Uploaded images — thumbnail + "Place on canvas" button */}
       {uploaded.length > 0 && (
         <div className="space-y-2">
           <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">
             Uploaded
           </p>
-          {uploaded.map((img, i) => (
-            <div
-              key={i}
-              className="overflow-hidden rounded-lg border border-zinc-700 bg-zinc-800/50"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={img.url}
-                alt={img.name}
-                className="h-24 w-full object-cover"
-              />
-              <p
-                className="truncate px-2 py-1 text-[10px] text-zinc-500"
-                title={img.name}
+          {uploaded.map((img, i) => {
+            const placed = justPlaced === img.url;
+            return (
+              <div
+                key={i}
+                className="overflow-hidden rounded-lg border border-zinc-700 bg-zinc-800/50"
               >
-                {img.name}
-              </p>
-            </div>
-          ))}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={img.url}
+                  alt={img.name}
+                  className="h-24 w-full object-cover"
+                />
+                <div className="space-y-1 px-2 py-1.5">
+                  <p
+                    className="truncate text-[10px] text-zinc-500"
+                    title={img.name}
+                  >
+                    {img.name}
+                  </p>
+                  <button
+                    onClick={() => placeOnCanvas(img.url)}
+                    className={[
+                      "w-full rounded border py-1 text-[11px] font-medium transition-all",
+                      placed
+                        ? "border-blue-500 bg-blue-500/10 text-blue-300 scale-95"
+                        : "border-zinc-600 bg-zinc-800 text-zinc-300 hover:border-zinc-400 hover:bg-zinc-700 hover:text-white",
+                    ].join(" ")}
+                  >
+                    {placed ? "Added ✓" : "+ Place on canvas"}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 
       <p className="text-xs text-zinc-500">
-        Uploaded images appear above. Click one to add it to the canvas (coming soon).
+        Upload an image above, then place it on the canvas.
       </p>
     </div>
   );
