@@ -334,11 +334,27 @@ function ShapeIcon({ kind, fill }: ShapeIconProps) {
 }
 
 // ===========================================================================
-// Text panel (wired fully in a later phase)
+// Text panel
 // ===========================================================================
 
+// Four preset text styles — each maps to a distinct TextElement configuration.
+const TEXT_STYLES: {
+  label: string;
+  preview: string;    // text shown inside the preview "A" area
+  fontSize: number;
+  fontWeight: "bold" | "normal";
+  width: number;
+  height: number;
+  defaultText: string;
+}[] = [
+  { label: "Heading",     preview: "Aa", fontSize: 28, fontWeight: "bold",   width: 240, height: 44, defaultText: "Heading"     },
+  { label: "Subheading",  preview: "Aa", fontSize: 20, fontWeight: "bold",   width: 200, height: 36, defaultText: "Subheading"  },
+  { label: "Body text",   preview: "Aa", fontSize: 16, fontWeight: "normal", width: 200, height: 32, defaultText: "Body text"   },
+  { label: "Caption",     preview: "Aa", fontSize: 12, fontWeight: "normal", width: 160, height: 24, defaultText: "Caption"     },
+];
+
 function TextPanel({ activePhase, phases, onPhasesChange }: PanelProps) {
-  function addTextBox() {
+  function addText(style: typeof TEXT_STYLES[number]) {
     const id = crypto.randomUUID();
     const elementCount = phases[activePhase]?.elements.length ?? 0;
     const { x, y } = getPlacementOffset(elementCount);
@@ -352,15 +368,15 @@ function TextPanel({ activePhase, phases, onPhasesChange }: PanelProps) {
           {
             id,
             type: "text" as const,
-            text: "Add text",
+            text: style.defaultText,
             x,
             y,
-            width: 160,
-            height: 40,
+            width: style.width,
+            height: style.height,
             fontFamily: "sans-serif",
-            fontSize: 16,
+            fontSize: style.fontSize,
             color: "#ffffff",
-            fontWeight: "normal" as const,
+            fontWeight: style.fontWeight,
           },
         ],
       },
@@ -369,14 +385,39 @@ function TextPanel({ activePhase, phases, onPhasesChange }: PanelProps) {
 
   return (
     <div className="space-y-3">
-      <button
-        onClick={addTextBox}
-        className="w-full rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-800"
-      >
-        + Add text box
-      </button>
+      <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">
+        Text styles
+      </p>
+
+      <div className="space-y-1.5">
+        {TEXT_STYLES.map((style) => (
+          <button
+            key={style.label}
+            onClick={() => addText(style)}
+            title={`Add ${style.label} (${style.fontSize}px)`}
+            className="flex w-full items-center gap-3 rounded-lg border border-zinc-700 px-2.5 py-2 text-left hover:border-zinc-500 hover:bg-zinc-800"
+          >
+            {/* Size preview */}
+            <span
+              className="w-8 shrink-0 text-center text-white leading-none"
+              style={{ fontSize: Math.min(style.fontSize, 22), fontWeight: style.fontWeight }}
+              aria-hidden
+            >
+              {style.preview}
+            </span>
+            {/* Label + meta */}
+            <div className="min-w-0">
+              <p className="truncate text-xs font-medium text-zinc-300">{style.label}</p>
+              <p className="text-[10px] text-zinc-600">
+                {style.fontSize}px · {style.fontWeight}
+              </p>
+            </div>
+          </button>
+        ))}
+      </div>
+
       <p className="text-xs text-zinc-500">
-        Font, size, and color controls appear when a text element is selected.
+        Click a style to add it to the canvas.
       </p>
     </div>
   );
