@@ -1,13 +1,18 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { updateDesignThinkingTask } from "@/lib/firebase/firestore-design-thinking";
 import {
   PHASE_INFO,
   PHASE_IDS,
   emptyPhaseMap,
 } from "@/types/design-thinking";
-import type { DesignThinkingTask, PhaseId, PhaseMap } from "@/types/design-thinking";
+import type {
+  DesignThinkingTask,
+  PhaseId,
+  PhaseMap,
+  PhaseState,
+} from "@/types/design-thinking";
 import { WorkspaceTopBar } from "./WorkspaceTopBar";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 import { PhaseCanvas } from "./PhaseCanvas";
@@ -19,6 +24,35 @@ import { PhaseCanvas } from "./PhaseCanvas";
 type SaveStatus = "saved" | "saving" | "unsaved" | "error";
 
 // ---------------------------------------------------------------------------
+// Phase normalization helper
+//
+// Ensures every one of the five phase keys exists and has an elements array.
+// Handles Firestore data that may have missing keys or malformed values
+// (e.g. a task created before this code ran, or a partially-synced document).
+// ---------------------------------------------------------------------------
+
+function normalizePhaseState(raw: unknown): PhaseState {
+  if (raw && typeof raw === "object") {
+    const r = raw as Partial<PhaseState>;
+    return { elements: Array.isArray(r.elements) ? r.elements : [] };
+  }
+  return { elements: [] };
+}
+
+function normalizePhasesFromFirestore(raw: unknown): PhaseMap {
+  const empty = emptyPhaseMap();
+  if (!raw || typeof raw !== "object") return empty;
+  const r = raw as Record<string, unknown>;
+  return {
+    empathize: normalizePhaseState(r.empathize),
+    define: normalizePhaseState(r.define),
+    ideate: normalizePhaseState(r.ideate),
+    prototype: normalizePhaseState(r.prototype),
+    test: normalizePhaseState(r.test),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Main workspace component
 // ---------------------------------------------------------------------------
 
@@ -28,8 +62,10 @@ interface Props {
 
 export function DesignThinkingWorkspace({ initialTask }: Props) {
   const [title, setTitle] = useState(initialTask.title);
-  const [phases, setPhases] = useState<PhaseMap>(
-    initialTask.phases ?? emptyPhaseMap()
+  // Normalize on load so every phase always has an elements array, even when
+  // the Firestore document was created before this schema was finalized.
+  const [phases, setPhases] = useState<PhaseMap>(() =>
+    normalizePhasesFromFirestore(initialTask.phases)
   );
   const [activePhase, setActivePhase] = useState<PhaseId>(PHASE_IDS[0]);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -45,57 +81,127 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
   const taskId = initialTask.id!;
 
   // ---------------------------------------------------------------------------
-  // Save
+  // Latest-value refs — used by the debounced auto-save timer so it always
+  // writes the most recent title and phases even when the closure is stale.
+  // ---------------------------------------------------------------------------
+
+  const latestTitle = useRef(title);
+  const latestPhases = useRef(phases);
+  useEffect(() => { latestTitle.current = title; }, [title]);
+  useEffect(() => { latestPhases.current = phases; }, [phases]);
+
+  // ---------------------------------------------------------------------------
+  // Debounced auto-save (2 s after last canvas change)
+  // ---------------------------------------------------------------------------
+
+  const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Cancel any pending timer when the component unmounts.
+  useEffect(() => {
+    return () => {
+      if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    };
+  }, []);
+
+  const triggerAutoSave = useCallback(() => {
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    setSaveStatus("unsaved");
+    autoSaveTimer.current = setTimeout(async () => {
+      setSaveStatus("saving");
+      try {
+        await updateDesignThinkingTask(taskId, {
+          title: latestTitle.current,
+          phases: latestPhases.current,
+        });
+        setSaveStatus("saved");
+      } catch {
+        setSaveStatus("error");
+      }
+    }, 2000);
+  }, [taskId]);
+
+  // ---------------------------------------------------------------------------
+  // Explicit save (top-bar button / on-blur title)
   // ---------------------------------------------------------------------------
 
   const save = useCallback(
     async (titleOverride?: string, phasesOverride?: PhaseMap) => {
+      // Cancel any pending debounced save since we're saving right now.
+      if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
       setSaveStatus("saving");
       try {
         await updateDesignThinkingTask(taskId, {
-          title: titleOverride ?? title,
-          phases: phasesOverride ?? phases,
+          title: titleOverride ?? latestTitle.current,
+          phases: phasesOverride ?? latestPhases.current,
         });
         setSaveStatus("saved");
       } catch {
         setSaveStatus("error");
       }
     },
-    [taskId, title, phases]
+    [taskId]
   );
 
   // ---------------------------------------------------------------------------
   // Title change
   // ---------------------------------------------------------------------------
 
-  const handleTitleChange = useCallback(
-    (newTitle: string) => {
-      setTitle(newTitle);
-      setSaveStatus("unsaved");
-    },
-    []
-  );
+  const handleTitleChange = useCallback((newTitle: string) => {
+    setTitle(newTitle);
+    setSaveStatus("unsaved");
+  }, []);
 
   const handleTitleBlur = useCallback(() => {
-    save(title, phases);
-  }, [save, title, phases]);
+    save();
+  }, [save]);
 
   // ---------------------------------------------------------------------------
-  // Phase canvas state changes (for future phases)
+  // Phase canvas state changes
   // ---------------------------------------------------------------------------
 
   const handlePhasesChange = useCallback(
     (newPhases: PhaseMap) => {
-      // Push to undo stack
+      // Push current state to undo stack before applying the change.
       undoStack.current[activePhase] = [
         ...(undoStack.current[activePhase] ?? []),
         phases,
-      ].slice(-50); // keep last 50 states
+      ].slice(-50);
       redoStack.current[activePhase] = [];
+
       setPhases(newPhases);
-      setSaveStatus("unsaved");
+      triggerAutoSave();
     },
-    [activePhase, phases]
+    [activePhase, phases, triggerAutoSave]
+  );
+
+  // ---------------------------------------------------------------------------
+  // Phase switch — flush any unsaved changes before switching
+  // ---------------------------------------------------------------------------
+
+  const handlePhaseSwitch = useCallback(
+    async (newPhase: PhaseId) => {
+      if (newPhase === activePhase) return;
+
+      // If there are unsaved changes, save synchronously before switching so
+      // the user never loses work when rapidly switching between tabs.
+      if (saveStatus === "unsaved") {
+        if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+        setSaveStatus("saving");
+        try {
+          await updateDesignThinkingTask(taskId, {
+            title: latestTitle.current,
+            phases: latestPhases.current,
+          });
+          setSaveStatus("saved");
+        } catch {
+          setSaveStatus("error");
+          // Still switch phases even on error so the user isn't blocked.
+        }
+      }
+
+      setActivePhase(newPhase);
+    },
+    [activePhase, saveStatus, taskId]
   );
 
   // ---------------------------------------------------------------------------
@@ -112,8 +218,8 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
       ...(redoStack.current[activePhase] ?? []),
     ].slice(0, 50);
     setPhases(prev);
-    setSaveStatus("unsaved");
-  }, [activePhase, phases]);
+    triggerAutoSave();
+  }, [activePhase, phases, triggerAutoSave]);
 
   const handleRedo = useCallback(() => {
     const stack = redoStack.current[activePhase] ?? [];
@@ -125,8 +231,8 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
       phases,
     ].slice(0, 50);
     setPhases(next);
-    setSaveStatus("unsaved");
-  }, [activePhase, phases]);
+    triggerAutoSave();
+  }, [activePhase, phases, triggerAutoSave]);
 
   const canUndo = (undoStack.current[activePhase]?.length ?? 0) > 0;
   const canRedo = (redoStack.current[activePhase]?.length ?? 0) > 0;
@@ -173,10 +279,11 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
           <div className="flex shrink-0 items-stretch border-b border-zinc-800 bg-zinc-900/60">
             {PHASE_INFO.map((phase, idx) => {
               const isActive = activePhase === phase.id;
+              const elementCount = phases[phase.id]?.elements.length ?? 0;
               return (
                 <button
                   key={phase.id}
-                  onClick={() => setActivePhase(phase.id)}
+                  onClick={() => handlePhaseSwitch(phase.id)}
                   className={[
                     "group flex items-center gap-2 px-5 py-3 text-sm font-medium transition-colors",
                     isActive
@@ -196,15 +303,21 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
                     {idx + 1}
                   </span>
                   {phase.label}
+                  {/* Show element count badge for non-empty phases */}
+                  {elementCount > 0 && (
+                    <span className="ml-0.5 rounded-full bg-zinc-700 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                      {elementCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
 
-          {/* Phase info panel — resets to expanded on every tab switch via key */}
+          {/* Phase info panel — key resets expanded state on every tab switch */}
           <PhaseInfoBanner key={activePhase} phaseId={activePhase} />
 
-          {/* Canvas area */}
+          {/* Canvas — receives only the active phase's state */}
           <PhaseCanvas
             phaseId={activePhase}
             phaseState={phases[activePhase]}
@@ -257,7 +370,7 @@ function PhaseInfoBanner({ phaseId }: { phaseId: PhaseId }) {
 
       {/* Body — bullet list + goal */}
       {expanded && (
-        <div className="px-6 pb-4 pt-0 ml-9">
+        <div className="ml-9 px-6 pb-4 pt-0">
           <ul className="space-y-1.5" role="list">
             {info.description.map((line, i) => (
               <li key={i} className="flex items-start gap-2 text-sm text-zinc-400">

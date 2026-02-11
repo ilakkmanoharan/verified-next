@@ -15,6 +15,7 @@ export default function DesignThinkingWorkspacePage() {
   const [task, setTask] = useState<DesignThinkingTask | null>(null);
   const [fetching, setFetching] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   useEffect(() => {
     if (authLoading) return;
@@ -35,7 +36,10 @@ export default function DesignThinkingWorkspacePage() {
           setTask(t);
         }
       })
-      .catch(console.error)
+      .catch((err) => {
+        console.error("Failed to load workspace:", err);
+        setFetchError("Could not load this workspace. It may have been deleted or you may not have access.");
+      })
       .finally(() => setFetching(false));
   }, [user, authLoading, taskId, router]);
 
@@ -47,10 +51,12 @@ export default function DesignThinkingWorkspacePage() {
     );
   }
 
-  if (notFound) {
+  if (notFound || fetchError) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4">
-        <p className="text-zinc-300">Workspace not found.</p>
+        <p className="text-zinc-300">
+          {fetchError ?? "Workspace not found."}
+        </p>
         <button
           onClick={() => router.push("/design-thinking")}
           className="rounded-lg border border-zinc-600 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800"
