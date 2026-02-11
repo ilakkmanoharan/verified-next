@@ -34,22 +34,33 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Load phase states from task when component mounts or task changes
+  // This populates all five phase canvases with their saved elements
   useEffect(() => {
     if (task.phases) {
-      setPhaseStates({
+      const loadedPhases = {
         empathize: task.phases.empathize || { elements: [] },
         define: task.phases.define || { elements: [] },
         ideate: task.phases.ideate || { elements: [] },
         prototype: task.phases.prototype || { elements: [] },
         test: task.phases.test || { elements: [] },
+      };
+      setPhaseStates(loadedPhases);
+      console.log("Loaded phase states from Firestore:", {
+        empathize: loadedPhases.empathize.elements.length,
+        define: loadedPhases.define.elements.length,
+        ideate: loadedPhases.ideate.elements.length,
+        prototype: loadedPhases.prototype.elements.length,
+        test: loadedPhases.test.elements.length,
       });
     }
   }, [task]);
 
   // Sync title from task prop
+  // This ensures the title input shows the loaded task title
   useEffect(() => {
     if (task.title) {
       setTitle(task.title);
+      console.log("Loaded task title:", task.title);
     }
   }, [task.title]);
 
