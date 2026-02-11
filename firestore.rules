@@ -48,5 +48,15 @@ service cloud.firestore {
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
       allow update, delete: if false;
     }
+
+    // Design thinking tasks: only the author can read/write their own tasks.
+    // On create: request.resource.data.userId must equal the authenticated UID.
+    // On read/update/delete: resource.data.userId must equal the authenticated UID.
+    match /designThinkingTasks/{taskId} {
+      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      allow update: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.userId == request.auth.uid;
+    }
   }
 }
