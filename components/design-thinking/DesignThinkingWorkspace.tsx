@@ -221,6 +221,31 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
     setSelectedElementId(null);
   }, [currentPhase]);
 
+  // Delete selected element
+  const handleDeleteElement = () => {
+    if (!selectedElementId) return;
+
+    const updatedElements = currentPhaseState.elements.filter((el) => el.id !== selectedElementId);
+    updatePhaseState(currentPhase, { elements: updatedElements });
+    setSelectedElementId(null);
+    console.log(`Deleted element ${selectedElementId} from ${currentPhase} phase`);
+  };
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Delete or Backspace key
+      if ((e.key === "Delete" || e.key === "Backspace") && selectedElementId) {
+        // Prevent default browser behavior (e.g., navigate back)
+        e.preventDefault();
+        handleDeleteElement();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedElementId, currentPhase, currentPhaseState]);
+
   return (
     <div className="flex h-screen flex-col bg-zinc-950">
       {/* Top Bar */}
@@ -484,13 +509,32 @@ export function DesignThinkingWorkspace({ task, onTaskUpdate }: DesignThinkingWo
                     Phase: <span className="font-semibold capitalize">{currentPhase}</span> |
                     Elements: <span className="font-semibold">{currentPhaseState.elements.length}</span>
                   </div>
-                  {currentPhaseState.elements.length > 0 && (
-                    <div className="text-xs text-zinc-500">
-                      {selectedElementId
-                        ? "Selected - drag to move, click canvas to deselect"
-                        : "Click an element to select it"}
-                    </div>
-                  )}
+                  <div className="flex items-center gap-3">
+                    {selectedElementId && (
+                      <button
+                        onClick={handleDeleteElement}
+                        className="flex items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100"
+                        title="Delete selected element (Del key)"
+                      >
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2}
+                            d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                          />
+                        </svg>
+                        Delete
+                      </button>
+                    )}
+                    {currentPhaseState.elements.length > 0 && (
+                      <div className="text-xs text-zinc-500">
+                        {selectedElementId
+                          ? "Drag to move • Drag corners to resize • Del to delete"
+                          : "Click an element to select it"}
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <div className="relative h-[600px] overflow-hidden rounded border-2 border-zinc-300">
                   {currentPhaseState.elements.length === 0 ? (

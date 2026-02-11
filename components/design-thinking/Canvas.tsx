@@ -18,6 +18,17 @@ export function Canvas({ elements, selectedElementId, onSelectElement, onUpdateE
     elementStartY: number;
   } | null>(null);
 
+  const [resizing, setResizing] = useState<{
+    elementId: string;
+    handle: "nw" | "ne" | "sw" | "se";
+    startX: number;
+    startY: number;
+    elementStartX: number;
+    elementStartY: number;
+    elementStartWidth: number;
+    elementStartHeight: number;
+  } | null>(null);
+
   const handleMouseDown = (e: React.MouseEvent, element: CanvasElement) => {
     e.stopPropagation();
     onSelectElement(element.id);
@@ -39,9 +50,34 @@ export function Canvas({ elements, selectedElementId, onSelectElement, onUpdateE
     });
   };
 
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (!dragging) return;
+  const handleResizeMouseDown = (
+    e: React.MouseEvent,
+    element: CanvasElement,
+    handle: "nw" | "ne" | "sw" | "se"
+  ) => {
+    e.stopPropagation();
+    onSelectElement(element.id);
 
+    const svg = svgRef.current;
+    if (!svg) return;
+
+    const rect = svg.getBoundingClientRect();
+    const startX = e.clientX - rect.left;
+    const startY = e.clientY - rect.top;
+
+    setResizing({
+      elementId: element.id,
+      handle,
+      startX,
+      startY,
+      elementStartX: element.x,
+      elementStartY: element.y,
+      elementStartWidth: element.width,
+      elementStartHeight: element.height,
+    });
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
     const svg = svgRef.current;
     if (!svg) return;
 
@@ -49,17 +85,66 @@ export function Canvas({ elements, selectedElementId, onSelectElement, onUpdateE
     const currentX = e.clientX - rect.left;
     const currentY = e.clientY - rect.top;
 
-    const deltaX = currentX - dragging.startX;
-    const deltaY = currentY - dragging.startY;
+    // Handle dragging (move)
+    if (dragging) {
+      const deltaX = currentX - dragging.startX;
+      const deltaY = currentY - dragging.startY;
 
-    const newX = dragging.elementStartX + deltaX;
-    const newY = dragging.elementStartY + deltaY;
+      const newX = dragging.elementStartX + deltaX;
+      const newY = dragging.elementStartY + deltaY;
 
-    onUpdateElement(dragging.elementId, { x: newX, y: newY });
+      onUpdateElement(dragging.elementId, { x: newX, y: newY });
+    }
+
+    // Handle resizing
+    if (resizing) {
+      const deltaX = currentX - resizing.startX;
+      const deltaY = currentY - resizing.startY;
+
+      let newX = resizing.elementStartX;
+      let newY = resizing.elementStartY;
+      let newWidth = resizing.elementStartWidth;
+      let newHeight = resizing.elementStartHeight;
+
+      switch (resizing.handle) {
+        case "nw": // Top-left
+          newX = resizing.elementStartX + deltaX;
+          newY = resizing.elementStartY + deltaY;
+          newWidth = resizing.elementStartWidth - deltaX;
+          newHeight = resizing.elementStartHeight - deltaY;
+          break;
+        case "ne": // Top-right
+          newY = resizing.elementStartY + deltaY;
+          newWidth = resizing.elementStartWidth + deltaX;
+          newHeight = resizing.elementStartHeight - deltaY;
+          break;
+        case "sw": // Bottom-left
+          newX = resizing.elementStartX + deltaX;
+          newWidth = resizing.elementStartWidth - deltaX;
+          newHeight = resizing.elementStartHeight + deltaY;
+          break;
+        case "se": // Bottom-right
+          newWidth = resizing.elementStartWidth + deltaX;
+          newHeight = resizing.elementStartHeight + deltaY;
+          break;
+      }
+
+      // Minimum size constraints
+      if (newWidth < 20) newWidth = 20;
+      if (newHeight < 20) newHeight = 20;
+
+      onUpdateElement(resizing.elementId, {
+        x: newX,
+        y: newY,
+        width: newWidth,
+        height: newHeight,
+      });
+    }
   };
 
   const handleMouseUp = () => {
     setDragging(null);
+    setResizing(null);
   };
 
   const handleCanvasClick = (e: React.MouseEvent) => {
@@ -79,7 +164,11 @@ export function Canvas({ elements, selectedElementId, onSelectElement, onUpdateE
       <svg
         ref={svgRef}
         className="h-full w-full"
-        style={{ minHeight: "600px", minWidth: "800px", cursor: dragging ? "grabbing" : "default" }}
+        style={{
+          minHeight: "600px",
+          minWidth: "800px",
+          cursor: dragging ? "grabbing" : resizing ? "default" : "default",
+        }}
         xmlns="http://www.w3.org/2000/svg"
         onClick={handleCanvasClick}
       >
@@ -91,6 +180,7 @@ export function Canvas({ elements, selectedElementId, onSelectElement, onUpdateE
                 element={element}
                 isSelected={element.id === selectedElementId}
                 onMouseDown={(e) => handleMouseDown(e, element)}
+                onResizeMouseDown={(e, handle) => handleResizeMouseDown(e, element, handle)}
               />
             );
           }
@@ -106,9 +196,57 @@ interface ShapeElementProps {
   element: CanvasElement & { type: "shape" };
   isSelected: boolean;
   onMouseDown: (e: React.MouseEvent) => void;
+  onResizeMouseDown: (e: React.MouseEvent, handle: "nw" | "ne" | "sw" | "se") => void;
 }
 
-function ShapeElement({ element, isSelected, onMouseDown }: ShapeElementProps) {
+// Resize handles component
+function ResizeHandles({
+  x,
+  y,
+  width,
+  height,
+  onResizeMouseDown,
+}: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  onResizeMouseDown: (e: React.MouseEvent, handle: "nw" | "ne" | "sw" | "se") => void;
+}) {
+  const handleSize = 8;
+  const handles = [
+    { handle: "nw" as const, x: x - handleSize / 2, y: y - handleSize / 2, cursor: "nw-resize" },
+    { handle: "ne" as const, x: x + width - handleSize / 2, y: y - handleSize / 2, cursor: "ne-resize" },
+    { handle: "sw" as const, x: x - handleSize / 2, y: y + height - handleSize / 2, cursor: "sw-resize" },
+    {
+      handle: "se" as const,
+      x: x + width - handleSize / 2,
+      y: y + height - handleSize / 2,
+      cursor: "se-resize",
+    },
+  ];
+
+  return (
+    <>
+      {handles.map(({ handle, x, y, cursor }) => (
+        <rect
+          key={handle}
+          x={x}
+          y={y}
+          width={handleSize}
+          height={handleSize}
+          fill="white"
+          stroke="#ef4444"
+          strokeWidth={2}
+          style={{ cursor }}
+          onMouseDown={(e) => onResizeMouseDown(e, handle)}
+        />
+      ))}
+    </>
+  );
+}
+
+function ShapeElement({ element, isSelected, onMouseDown, onResizeMouseDown }: ShapeElementProps) {
   const { x, y, width, height, shapeKind, color } = element;
   const strokeColor = color || "#3b82f6";
   const fillColor = `${strokeColor}20`; // 20% opacity for fill
@@ -137,18 +275,21 @@ function ShapeElement({ element, isSelected, onMouseDown }: ShapeElementProps) {
             {...commonProps}
           />
           {isSelected && (
-            <rect
-              x={x - 4}
-              y={y - 4}
-              width={width + 8}
-              height={height + 8}
-              fill="none"
-              stroke="#ef4444"
-              strokeWidth={1}
-              strokeDasharray="4 2"
-              rx={6}
-              pointerEvents="none"
-            />
+            <>
+              <rect
+                x={x - 4}
+                y={y - 4}
+                width={width + 8}
+                height={height + 8}
+                fill="none"
+                stroke="#ef4444"
+                strokeWidth={1}
+                strokeDasharray="4 2"
+                rx={6}
+                pointerEvents="none"
+              />
+              <ResizeHandles x={x} y={y} width={width} height={height} onResizeMouseDown={onResizeMouseDown} />
+            </>
           )}
         </g>
       );
@@ -168,18 +309,21 @@ function ShapeElement({ element, isSelected, onMouseDown }: ShapeElementProps) {
             {...commonProps}
           />
           {isSelected && (
-            <rect
-              x={x - 4}
-              y={y - 4}
-              width={width + 8}
-              height={height + 8}
-              fill="none"
-              stroke="#ef4444"
-              strokeWidth={1}
-              strokeDasharray="4 2"
-              rx={6}
-              pointerEvents="none"
-            />
+            <>
+              <rect
+                x={x - 4}
+                y={y - 4}
+                width={width + 8}
+                height={height + 8}
+                fill="none"
+                stroke="#ef4444"
+                strokeWidth={1}
+                strokeDasharray="4 2"
+                rx={6}
+                pointerEvents="none"
+              />
+              <ResizeHandles x={x} y={y} width={width} height={height} onResizeMouseDown={onResizeMouseDown} />
+            </>
           )}
         </g>
       );
@@ -198,18 +342,21 @@ function ShapeElement({ element, isSelected, onMouseDown }: ShapeElementProps) {
             {...commonProps}
           />
           {isSelected && (
-            <rect
-              x={x - 4}
-              y={y - 4}
-              width={width + 8}
-              height={height + 8}
-              fill="none"
-              stroke="#ef4444"
-              strokeWidth={1}
-              strokeDasharray="4 2"
-              rx={4}
-              pointerEvents="none"
-            />
+            <>
+              <rect
+                x={x - 4}
+                y={y - 4}
+                width={width + 8}
+                height={height + 8}
+                fill="none"
+                stroke="#ef4444"
+                strokeWidth={1}
+                strokeDasharray="4 2"
+                rx={4}
+                pointerEvents="none"
+              />
+              <ResizeHandles x={x} y={y} width={width} height={height} onResizeMouseDown={onResizeMouseDown} />
+            </>
           )}
         </g>
       );
