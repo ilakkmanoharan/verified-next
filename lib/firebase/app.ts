@@ -19,7 +19,8 @@ const firebaseConfig = {
   apiKey: effectiveApiKey,
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "verified-next.firebaseapp.com",
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "verified-next",
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "verified-next.firebasestorage.app",
+  // Use appspot.com (legacy) by default; set NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET in .env.local to match Firebase Console → Storage if you get 404 on uploads
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "verified-next.appspot.com",
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "0",
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "1",
 };

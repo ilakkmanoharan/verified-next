@@ -525,9 +525,39 @@ function UploadsPanel({ taskId, activePhase, phases, onPhasesChange }: UploadsPa
         (pct) => setProgress(pct),
       );
       setUploaded((prev) => [{ url, name: file.name }, ...prev]);
-    } catch (err) {
-      console.error("Upload failed:", err);
-      setError("Upload failed. Please try again.");
+    } catch (err: unknown) {
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? (err as { code?: string }).code
+          : undefined;
+      const message =
+        err && typeof err === "object" && "message" in err
+          ? String((err as { message?: unknown }).message)
+          : "";
+      const isRetryLimitExceeded =
+        code === "storage/retry-limit-exceeded" ||
+        (message.includes("retry") && message.includes("exceeded"));
+      const is403PermissionDenied =
+        code === "storage/unauthorized" ||
+        message.includes("does not have permission") ||
+        message.includes("User does not have permission");
+      const is404OrCors =
+        message.includes("404") ||
+        message.includes("access control") ||
+        message.includes("Preflight") ||
+        message.includes("Failed to fetch");
+      setError(
+        is403PermissionDenied
+          ? "Storage permission denied (403). Deploy rules: firebase deploy --only storage"
+          : is404OrCors
+            ? "Storage upload failed (404/CORS). Check bucket name in .env.local and CORS on the bucket."
+            : isRetryLimitExceeded
+              ? "Upload timed out. Check your connection and try again, or use a smaller image."
+              : "Upload failed. Please try again."
+      );
+      if (process.env.NODE_ENV === "development") {
+        console.warn("Upload failed:", message || err);
+      }
     } finally {
       setUploading(false);
       // Reset so the same file can be re-selected.
