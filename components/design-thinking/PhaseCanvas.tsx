@@ -451,7 +451,6 @@ function ShapeElementView({ element, selected, onMouseDown, onDelete, onHandleMo
       onMouseDown={onMouseDown}
       onClick={(e) => e.stopPropagation()}
     >
-      {/* SVG shape — overflow visible so stroke at edge isn't clipped */}
       <svg
         width={width}
         height={height}
@@ -907,7 +906,6 @@ interface SelectionOverlayProps {
 function SelectionOverlay({ width, height, onDelete, onHandleMouseDown }: SelectionOverlayProps) {
   return (
     <>
-      {/* Dashed bounding-box outline (pointer-events:none so it doesn't block drag) */}
       <div
         style={{
           position: "absolute",
@@ -918,12 +916,11 @@ function SelectionOverlay({ width, height, onDelete, onHandleMouseDown }: Select
         }}
       />
 
-      {/* Interactive resize handles */}
       {handlePositions(width, height).map(({ x, y }, i) => (
         <div
           key={i}
           onMouseDown={(e) => {
-            e.stopPropagation(); // prevent drag from starting on the element
+            e.stopPropagation();
             onHandleMouseDown(e, i);
           }}
           style={{
@@ -940,7 +937,6 @@ function SelectionOverlay({ width, height, onDelete, onHandleMouseDown }: Select
         />
       ))}
 
-      {/* Delete button */}
       <DeleteButton onDelete={onDelete} />
     </>
   );
@@ -1100,7 +1096,6 @@ function ImageElementView({ element, selected, onMouseDown, onDelete, onHandleMo
         </div>
       )}
 
-      {/* Inner wrapper clips image to element bounds without blocking handles */}
       <div style={{ width: "100%", height: "100%", overflow: "hidden" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
