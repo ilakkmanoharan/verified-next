@@ -23,7 +23,63 @@ export const PHASE_IDS: PhaseId[] = [
 // Canvas element variants
 // ---------------------------------------------------------------------------
 
-export type ShapeKind = "rectangle" | "line" | "square" | "circle";
+/** All supported shape kinds (Canva-like extended library). */
+export type ShapeKind =
+  | "rectangle"
+  | "line"
+  | "square"
+  | "circle"
+  // Lines
+  | "line-dashed"
+  | "line-dotted"
+  | "arrow-right"
+  | "arrow-left"
+  | "arrow-both"
+  // Basic
+  | "triangle"
+  | "triangle-down"
+  | "oval"
+  // Polygons
+  | "pentagon"
+  | "hexagon"
+  | "heptagon"
+  | "octagon"
+  // Stars
+  | "star-4"
+  | "star-5"
+  | "star-6"
+  | "star-8"
+  // Block arrows
+  | "arrow-block-right"
+  | "arrow-block-left"
+  | "arrow-block-up"
+  | "arrow-block-down"
+  | "arrow-block-double"
+  // Flowchart
+  | "flowchart-hexagon-h"
+  | "flowchart-oval"
+  | "flowchart-rect"
+  | "flowchart-diamond"
+  | "flowchart-parallelogram"
+  // Speech bubbles
+  | "speech-rect"
+  | "speech-oval"
+  | "speech-cloud"
+  | "thought-circle"
+  // Clouds
+  | "cloud-1"
+  | "cloud-2"
+  | "cloud-3"
+  | "cloud-4"
+  | "cloud-5"
+  // Hearts, banners, teardrops
+  | "heart"
+  | "banner-ribbon"
+  | "teardrop"
+  // Cogs
+  | "gear-1"
+  | "gear-2"
+  | "gear-3";
 
 export type ElementType = "shape" | "text" | "image";
 
@@ -38,7 +94,7 @@ interface BaseCanvasElement {
   rotation?: number;
 }
 
-/** A geometric shape (rectangle, line, square, circle). */
+/** A geometric shape (extended Canva-like library). */
 export interface ShapeElement extends BaseCanvasElement {
   type: "shape";
   shapeKind: ShapeKind;
@@ -47,6 +103,8 @@ export interface ShapeElement extends BaseCanvasElement {
   /** Stroke/border color. */
   stroke?: string;
   strokeWidth?: number;
+  /** Dashed/dotted line style (e.g. "5,5", "2,4"). Omit for solid. */
+  strokeDasharray?: string;
 }
 
 /** A text box with font and style controls. */
@@ -76,6 +134,92 @@ export interface ImageElement extends BaseCanvasElement {
  * Use `element.type` to narrow to the specific variant.
  */
 export type CanvasElement = ShapeElement | TextElement | ImageElement;
+
+// ---------------------------------------------------------------------------
+// Shape defaults and categories (Elements panel)
+// ---------------------------------------------------------------------------
+
+/** Default width/height per shape kind. */
+export const SHAPE_DEFAULTS: Record<ShapeKind, { width: number; height: number }> = {
+  rectangle: { width: 160, height: 80 },
+  square: { width: 100, height: 100 },
+  circle: { width: 100, height: 100 },
+  line: { width: 160, height: 4 },
+  "line-dashed": { width: 160, height: 4 },
+  "line-dotted": { width: 160, height: 4 },
+  "arrow-right": { width: 160, height: 24 },
+  "arrow-left": { width: 160, height: 24 },
+  "arrow-both": { width: 160, height: 24 },
+  triangle: { width: 100, height: 86 },
+  "triangle-down": { width: 100, height: 86 },
+  oval: { width: 120, height: 80 },
+  pentagon: { width: 100, height: 96 },
+  hexagon: { width: 100, height: 86 },
+  heptagon: { width: 100, height: 96 },
+  octagon: { width: 100, height: 96 },
+  "star-4": { width: 80, height: 80 },
+  "star-5": { width: 80, height: 80 },
+  "star-6": { width: 80, height: 80 },
+  "star-8": { width: 80, height: 80 },
+  "arrow-block-right": { width: 120, height: 60 },
+  "arrow-block-left": { width: 120, height: 60 },
+  "arrow-block-up": { width: 60, height: 100 },
+  "arrow-block-down": { width: 60, height: 100 },
+  "arrow-block-double": { width: 120, height: 60 },
+  "flowchart-hexagon-h": { width: 120, height: 60 },
+  "flowchart-oval": { width: 100, height: 56 },
+  "flowchart-rect": { width: 100, height: 56 },
+  "flowchart-diamond": { width: 80, height: 80 },
+  "flowchart-parallelogram": { width: 100, height: 56 },
+  "speech-rect": { width: 100, height: 70 },
+  "speech-oval": { width: 100, height: 60 },
+  "speech-cloud": { width: 100, height: 60 },
+  "thought-circle": { width: 80, height: 80 },
+  "cloud-1": { width: 100, height: 56 },
+  "cloud-2": { width: 100, height: 56 },
+  "cloud-3": { width: 100, height: 56 },
+  "cloud-4": { width: 100, height: 56 },
+  "cloud-5": { width: 100, height: 56 },
+  heart: { width: 80, height: 72 },
+  "banner-ribbon": { width: 120, height: 48 },
+  teardrop: { width: 60, height: 80 },
+  "gear-1": { width: 80, height: 80 },
+  "gear-2": { width: 80, height: 80 },
+  "gear-3": { width: 80, height: 80 },
+};
+
+/** Category ID and label for Elements panel. */
+export type ShapeCategoryId =
+  | "lines"
+  | "basic"
+  | "polygons"
+  | "stars"
+  | "block-arrows"
+  | "flowchart"
+  | "speech"
+  | "clouds"
+  | "hearts-banners"
+  | "gears";
+
+export interface ShapeCategory {
+  id: ShapeCategoryId;
+  label: string;
+  shapeKinds: ShapeKind[];
+}
+
+/** Categories for the Elements panel (search and horizontal rows). */
+export const SHAPE_CATEGORIES: ShapeCategory[] = [
+  { id: "lines", label: "Lines", shapeKinds: ["line", "line-dashed", "line-dotted", "arrow-right", "arrow-left", "arrow-both"] },
+  { id: "basic", label: "Basic", shapeKinds: ["rectangle", "square", "circle", "triangle", "triangle-down", "oval"] },
+  { id: "polygons", label: "Polygons", shapeKinds: ["pentagon", "hexagon", "heptagon", "octagon"] },
+  { id: "stars", label: "Stars", shapeKinds: ["star-4", "star-5", "star-6", "star-8"] },
+  { id: "block-arrows", label: "Block arrows", shapeKinds: ["arrow-block-right", "arrow-block-left", "arrow-block-up", "arrow-block-down", "arrow-block-double"] },
+  { id: "flowchart", label: "Flowchart", shapeKinds: ["flowchart-hexagon-h", "flowchart-oval", "flowchart-rect", "flowchart-diamond", "flowchart-parallelogram"] },
+  { id: "speech", label: "Speech & thought", shapeKinds: ["speech-rect", "speech-oval", "speech-cloud", "thought-circle"] },
+  { id: "clouds", label: "Clouds", shapeKinds: ["cloud-1", "cloud-2", "cloud-3", "cloud-4", "cloud-5"] },
+  { id: "hearts-banners", label: "Hearts & banners", shapeKinds: ["heart", "banner-ribbon", "teardrop"] },
+  { id: "gears", label: "Gears", shapeKinds: ["gear-1", "gear-2", "gear-3"] },
+];
 
 // ---------------------------------------------------------------------------
 // Phase state

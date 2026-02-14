@@ -432,7 +432,7 @@ interface ShapeViewProps {
 }
 
 function ShapeElementView({ element, selected, onMouseDown, onDelete, onHandleMouseDown }: ShapeViewProps) {
-  const { x, y, width, height, shapeKind, fill, stroke, strokeWidth } = element;
+  const { x, y, width, height, shapeKind, fill, stroke, strokeWidth, strokeDasharray } = element;
   const sw = strokeWidth ?? 2;
   const fillColor = fill ?? "#3b82f6";
   const strokeColor = stroke ?? "#2563eb";
@@ -466,6 +466,7 @@ function ShapeElementView({ element, selected, onMouseDown, onDelete, onHandleMo
           fill={fillColor}
           stroke={strokeColor}
           strokeWidth={sw}
+          strokeDasharray={strokeDasharray}
         />
       </svg>
 
@@ -492,11 +493,27 @@ interface ShapePathProps {
   fill: string;
   stroke: string;
   strokeWidth: number;
+  strokeDasharray?: string;
 }
 
-function ShapePath({ kind, width, height, fill, stroke, strokeWidth }: ShapePathProps) {
+function ShapePath({ kind, width, height, fill, stroke, strokeWidth, strokeDasharray }: ShapePathProps) {
   const sw = strokeWidth;
   const half = sw / 2;
+  const w = Math.max(width - sw, 1);
+  const h = Math.max(height - sw, 1);
+  const cx = width / 2;
+  const cy = height / 2;
+
+  const lineProps = (dash?: string) => ({
+    x1: half,
+    y1: cy,
+    x2: Math.max(width - half, 1),
+    y2: cy,
+    stroke: fill,
+    strokeWidth: Math.max(height, 2),
+    strokeLinecap: "round" as const,
+    ...(dash && { strokeDasharray: dash }),
+  });
 
   switch (kind) {
     case "rectangle":
@@ -505,8 +522,8 @@ function ShapePath({ kind, width, height, fill, stroke, strokeWidth }: ShapePath
         <rect
           x={half}
           y={half}
-          width={Math.max(width - sw, 1)}
-          height={Math.max(height - sw, 1)}
+          width={w}
+          height={h}
           rx={3}
           fill={fill}
           stroke={stroke}
@@ -515,10 +532,11 @@ function ShapePath({ kind, width, height, fill, stroke, strokeWidth }: ShapePath
       );
 
     case "circle":
+    case "oval":
       return (
         <ellipse
-          cx={width / 2}
-          cy={height / 2}
+          cx={cx}
+          cy={cy}
           rx={Math.max((width - sw) / 2, 1)}
           ry={Math.max((height - sw) / 2, 1)}
           fill={fill}
@@ -528,17 +546,325 @@ function ShapePath({ kind, width, height, fill, stroke, strokeWidth }: ShapePath
       );
 
     case "line":
-      // The element's height doubles as the visual line thickness.
+      return <line {...lineProps()} />;
+    case "line-dashed":
+      return <line {...lineProps(strokeDasharray ?? "5,5")} />;
+    case "line-dotted":
+      return <line {...lineProps(strokeDasharray ?? "2,4")} />;
+
+    case "arrow-right":
       return (
-        <line
-          x1={half}
-          y1={height / 2}
-          x2={Math.max(width - half, 1)}
-          y2={height / 2}
-          stroke={fill}
-          strokeWidth={Math.max(height, 2)}
-          strokeLinecap="round"
+        <g>
+          <line {...lineProps()} />
+          <path d={`M ${width - half - 12} ${cy - 8} L ${width - half} ${cy} L ${width - half - 12} ${cy + 8} z`} fill={fill} />
+        </g>
+      );
+    case "arrow-left":
+      return (
+        <g>
+          <line {...lineProps()} />
+          <path d={`M ${half + 12} ${cy - 8} L ${half} ${cy} L ${half + 12} ${cy + 8} z`} fill={fill} />
+        </g>
+      );
+    case "arrow-both":
+      return (
+        <g>
+          <line {...lineProps()} />
+          <path d={`M ${width - half - 12} ${cy - 8} L ${width - half} ${cy} L ${width - half - 12} ${cy + 8} z`} fill={fill} />
+          <path d={`M ${half + 12} ${cy - 8} L ${half} ${cy} L ${half + 12} ${cy + 8} z`} fill={fill} />
+        </g>
+      );
+
+    case "triangle":
+      return (
+        <polygon
+          points={`${cx},${half} ${width - half},${height - half} ${half},${height - half}`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
         />
+      );
+    case "triangle-down":
+      return (
+        <polygon
+          points={`${cx},${height - half} ${width - half},${half} ${half},${half}`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+
+    case "pentagon":
+      return (
+        <polygon
+          points={`${cx},${half} ${width - half},${half + h * 0.3} ${width - half * 1.2},${height - half} ${half * 1.2},${height - half} ${half},${half + h * 0.3}`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+    case "hexagon":
+      return (
+        <polygon
+          points={`${half + w * 0.25},${half} ${half + w * 0.75},${half} ${width - half},${cy} ${half + w * 0.75},${height - half} ${half + w * 0.25},${height - half} ${half},${cy}`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+    case "heptagon":
+      return (
+        <polygon
+          points={`${cx},${half} ${width - half * 1.1},${half + h * 0.2} ${width - half},${cy} ${width - half * 1.1},${height - half - h * 0.2} ${cx},${height - half} ${half * 1.1},${height - half - h * 0.2} ${half},${cy} ${half * 1.1},${half + h * 0.2}`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+    case "octagon":
+      return (
+        <polygon
+          points={`${half + w * 0.3},${half} ${half + w * 0.7},${half} ${width - half},${half + h * 0.3} ${width - half},${height - half - h * 0.3} ${half + w * 0.7},${height - half} ${half + w * 0.3},${height - half} ${half},${half + h * 0.3}`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+
+    case "star-4":
+      return (
+        <polygon
+          points={`${cx},${half} ${cx + w * 0.2},${cy} ${width - half},${cy} ${cx + w * 0.2},${cy} ${cx},${height - half} ${cx - w * 0.2},${cy} ${half},${cy} ${cx - w * 0.2},${cy}`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+    case "star-5": {
+      const r = Math.min(w, h) / 2;
+      const points: string[] = [];
+      for (let i = 0; i < 10; i++) {
+        const rad = (i * Math.PI) / 5 - Math.PI / 2;
+        const r2 = i % 2 === 0 ? r : r * 0.4;
+        points.push(`${cx + r2 * Math.cos(rad)},${cy + r2 * Math.sin(rad)}`);
+      }
+      return <polygon points={points.join(" ")} fill={fill} stroke={stroke} strokeWidth={sw} />;
+    }
+    case "star-6": {
+      const r = Math.min(w, h) / 2;
+      const points: string[] = [];
+      for (let i = 0; i < 12; i++) {
+        const rad = (i * Math.PI) / 6 - Math.PI / 2;
+        const r2 = i % 2 === 0 ? r : r * 0.45;
+        points.push(`${cx + r2 * Math.cos(rad)},${cy + r2 * Math.sin(rad)}`);
+      }
+      return <polygon points={points.join(" ")} fill={fill} stroke={stroke} strokeWidth={sw} />;
+    }
+    case "star-8": {
+      const r = Math.min(w, h) / 2;
+      const points: string[] = [];
+      for (let i = 0; i < 16; i++) {
+        const rad = (i * Math.PI) / 8 - Math.PI / 2;
+        const r2 = i % 2 === 0 ? r : r * 0.45;
+        points.push(`${cx + r2 * Math.cos(rad)},${cy + r2 * Math.sin(rad)}`);
+      }
+      return <polygon points={points.join(" ")} fill={fill} stroke={stroke} strokeWidth={sw} />;
+    }
+
+    case "arrow-block-right":
+      return (
+        <path
+          d={`M ${half} ${half} L ${width - half - h * 0.6} ${half} L ${width - half} ${cy} L ${width - half - h * 0.6} ${height - half} L ${half} ${height - half} Z`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+    case "arrow-block-left":
+      return (
+        <path
+          d={`M ${width - half} ${half} L ${half + h * 0.6} ${half} L ${half} ${cy} L ${half + h * 0.6} ${height - half} L ${width - half} ${height - half} Z`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+    case "arrow-block-up":
+      return (
+        <path
+          d={`M ${cx} ${half} L ${width - half - w * 0.25} ${half + h * 0.4} L ${width - half - w * 0.15} ${height - half} L ${half + w * 0.15} ${height - half} L ${half + w * 0.25} ${half + h * 0.4} Z`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+    case "arrow-block-down":
+      return (
+        <path
+          d={`M ${half + w * 0.15} ${half} L ${half + w * 0.25} ${height - half - h * 0.4} L ${cx} ${height - half} L ${width - half - w * 0.25} ${height - half - h * 0.4} L ${width - half - w * 0.15} ${half} Z`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+    case "arrow-block-double":
+      return (
+        <path
+          d={`M ${half + h} ${half} L ${width - half - h} ${half} L ${width - half - h} ${cy - h * 0.3} L ${width - half} ${cy} L ${width - half - h} ${cy + h * 0.3} L ${width - half - h} ${height - half} L ${half + h} ${height - half} L ${half + h} ${cy + h * 0.3} L ${half} ${cy} L ${half + h} ${cy - h * 0.3} Z`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+
+    case "flowchart-hexagon-h":
+      return (
+        <path
+          d={`M ${half + w * 0.2} ${half} L ${half + w * 0.8} ${half} L ${width - half} ${cy} L ${half + w * 0.8} ${height - half} L ${half + w * 0.2} ${height - half} L ${half} ${cy} Z`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+    case "flowchart-oval":
+      return (
+        <rect x={half} y={half} width={w} height={h} rx={h / 2} fill={fill} stroke={stroke} strokeWidth={sw} />
+      );
+    case "flowchart-rect":
+      return (
+        <rect x={half} y={half} width={w} height={h} rx={3} fill={fill} stroke={stroke} strokeWidth={sw} />
+      );
+    case "flowchart-diamond":
+      return (
+        <path
+          d={`M ${cx} ${half} L ${width - half} ${cy} L ${cx} ${height - half} L ${half} ${cy} Z`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+    case "flowchart-parallelogram":
+      return (
+        <path
+          d={`M ${half + w * 0.2} ${half} L ${width - half - w * 0.2} ${half} L ${width - half} ${height - half} L ${half + w * 0.2} ${height - half} Z`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+
+    case "speech-rect":
+      return (
+        <path
+          d={`M ${half} ${half} L ${width - half} ${half} L ${width - half} ${height - half - h * 0.2} L ${half + w * 0.2} ${height - half - h * 0.2} L ${half + w * 0.15} ${height - half} L ${half} ${height - half - h * 0.15} Z`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+    case "speech-oval":
+      return (
+        <path
+          d={`M ${cx} ${half} Q ${width - half} ${half} ${width - half} ${cy} Q ${width - half} ${height - half} ${cx} ${height - half} Q ${half} ${height - half} ${half} ${cy} Q ${half} ${half} ${cx} ${half} L ${half + w * 0.15} ${height - half - h * 0.1} L ${half + w * 0.1} ${height - half} Z`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+    case "speech-cloud":
+      return (
+        <path
+          d={`M ${half + w * 0.15} ${cy} Q ${half} ${half} ${half + w * 0.3} ${half} Q ${half + w * 0.5} ${half} ${cx} ${half + h * 0.1} Q ${width - half - w * 0.2} ${half} ${width - half} ${half + h * 0.2} Q ${width - half} ${cy} ${width - half - w * 0.1} ${height - half} Q ${cx} ${height - half} ${half + w * 0.25} ${height - half} Q ${half} ${height - half - h * 0.2} ${half} ${cy} Q ${half} ${cy - h * 0.1} ${half + w * 0.15} ${cy} Z`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+    case "thought-circle":
+      return (
+        <g>
+          <circle cx={cx} cy={cy} r={Math.min(w, h) / 2 - half} fill={fill} stroke={stroke} strokeWidth={sw} />
+          <circle cx={cx - w * 0.25} cy={cy + h * 0.35} r={Math.min(w, h) * 0.2} fill={fill} stroke={stroke} strokeWidth={sw} />
+          <circle cx={cx - w * 0.45} cy={cy + h * 0.55} r={Math.min(w, h) * 0.12} fill={fill} stroke={stroke} strokeWidth={sw} />
+        </g>
+      );
+
+    case "cloud-1":
+    case "cloud-2":
+    case "cloud-3":
+    case "cloud-4":
+    case "cloud-5":
+      return (
+        <path
+          d={`M ${cx + w * 0.35} ${cy} 
+            C ${cx + w * 0.5} ${half} ${width - half - w * 0.15} ${half} ${width - half} ${cy + h * 0.1}
+            C ${width - half} ${height - half - h * 0.2} ${width - half - w * 0.3} ${height - half} ${cx} ${height - half}
+            C ${half + w * 0.2} ${height - half} ${half} ${height - half - h * 0.25} ${half} ${cy}
+            C ${half} ${half + h * 0.1} ${half + w * 0.2} ${half} ${cx + w * 0.35} ${cy} Z`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+
+    case "heart": {
+      const hw = w / 2;
+      const hh = h / 2;
+      return (
+        <path
+          d={`M ${cx} ${cy - hh * 0.3} 
+            C ${cx} ${half} ${half} ${half + hh * 0.2} ${half} ${cy}
+            C ${half} ${height - half - hh * 0.2} ${cx} ${height - half} ${cx} ${height - half}
+            C ${cx} ${height - half} ${width - half} ${height - half - hh * 0.2} ${width - half} ${cy}
+            C ${width - half} ${half + hh * 0.2} ${cx} ${half} ${cx} ${cy - hh * 0.3} Z`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+    }
+    case "banner-ribbon":
+      return (
+        <path
+          d={`M ${half} ${half} L ${width - half} ${half} L ${width - half} ${height - half - h * 0.3} L ${cx} ${height - half} L ${half} ${height - half - h * 0.3} Z`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+    case "teardrop":
+      return (
+        <path
+          d={`M ${cx} ${half} C ${width - half} ${half + h * 0.3} ${width - half} ${height - half} ${cx} ${height - half} C ${half} ${height - half} ${half} ${half + h * 0.3} ${cx} ${half} Z`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={sw}
+        />
+      );
+
+    case "gear-1":
+    case "gear-2":
+    case "gear-3": {
+      const r = Math.min(w, h) / 2 - sw;
+      const teeth = kind === "gear-1" ? 8 : kind === "gear-2" ? 12 : 10;
+      const innerR = r * 0.6;
+      const points: string[] = [];
+      for (let i = 0; i < teeth * 2; i++) {
+        const rad = (i * Math.PI) / teeth - Math.PI / 2;
+        const rr = i % 2 === 0 ? r : innerR;
+        points.push(`${cx + rr * Math.cos(rad)},${cy + rr * Math.sin(rad)}`);
+      }
+      return (
+        <g>
+          <polygon points={points.join(" ")} fill={fill} stroke={stroke} strokeWidth={sw} />
+          <circle cx={cx} cy={cy} r={innerR * 0.4} fill={stroke} stroke={stroke} strokeWidth={sw} />
+        </g>
+      );
+    }
+
+    default:
+      return (
+        <rect x={half} y={half} width={w} height={h} rx={3} fill={fill} stroke={stroke} strokeWidth={sw} />
       );
   }
 }

@@ -441,7 +441,7 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
                 >
                   <span
                     className={[
-                      "flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold",
+                      "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold",
                       isActive
                         ? "bg-blue-600 text-white"
                         : "bg-zinc-700 text-zinc-400 group-hover:bg-zinc-600",
@@ -449,11 +449,14 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
                   >
                     {idx + 1}
                   </span>
-                  {phase.label}
-                  {/* Show element count badge for non-empty phases */}
+                  <span className="min-w-0 truncate">{phase.label}</span>
+                  {/* Element count — styled so it's clearly not a step number */}
                   {elementCount > 0 && (
-                    <span className="ml-0.5 rounded-full bg-zinc-700 px-1.5 py-0.5 text-[10px] text-zinc-300">
-                      {elementCount}
+                    <span
+                      className="shrink-0 rounded bg-zinc-700/80 px-1.5 py-0.5 text-[10px] text-zinc-400"
+                      title={`${elementCount} element${elementCount === 1 ? "" : "s"} on this phase`}
+                    >
+                      {elementCount} item{elementCount === 1 ? "" : "s"}
                     </span>
                   )}
                 </button>

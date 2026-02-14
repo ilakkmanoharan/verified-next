@@ -2,6 +2,7 @@
 
 import { useState, useRef } from "react";
 import Link from "next/link";
+import { btnSoftIcon, btnSoftPrimary, btnSoftSecondary } from "./soft-button-classes";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -249,7 +250,7 @@ export function WorkspaceTopBar({
       {/* Back link */}
       <Link
         href="/design-thinking"
-        className="shrink-0 rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+        className={`shrink-0 ${btnSoftIcon}`}
         title="Back to Design Thinking"
       >
         ←
@@ -259,7 +260,7 @@ export function WorkspaceTopBar({
       <div className="relative" ref={fileMenuRef}>
         <button
           onClick={() => setFileMenuOpen((o) => !o)}
-          className="rounded px-2 py-1 text-sm text-zinc-300 hover:bg-zinc-800"
+          className={btnSoftSecondary}
         >
           File ▾
         </button>
@@ -292,12 +293,12 @@ export function WorkspaceTopBar({
       </div>
 
       {/* Undo / Redo */}
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-0.5">
         <button
           onClick={onUndo}
           disabled={!canUndo}
           title="Undo (Ctrl+Z)"
-          className="rounded p-1.5 text-sm text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+          className={btnSoftIcon}
         >
           ↩
         </button>
@@ -305,7 +306,7 @@ export function WorkspaceTopBar({
           onClick={onRedo}
           disabled={!canRedo}
           title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
-          className="rounded p-1.5 text-sm text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+          className={btnSoftIcon}
         >
           ↪
         </button>
@@ -344,7 +345,7 @@ export function WorkspaceTopBar({
           onClick={onSave}
           disabled={saveStatus === "saving"}
           title="Save (Ctrl+S)"
-          className="rounded-lg bg-blue-600 px-3 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          className={btnSoftPrimary}
         >
           Save
         </button>
