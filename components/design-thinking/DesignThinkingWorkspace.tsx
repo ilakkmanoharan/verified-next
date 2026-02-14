@@ -83,6 +83,26 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   // Timestamp of the last successful write to Firestore (shown in the top bar).
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
+  // Phase tab element count visibility — persisted in localStorage (spec §2.3).
+  const [showPhaseElementCount, setShowPhaseElementCount] = useState(() => {
+    if (typeof window === "undefined") return true;
+    try {
+      const v = localStorage.getItem("design-thinking-show-phase-element-count");
+      return v !== "false";
+    } catch {
+      return true;
+    }
+  });
+
+  function togglePhaseElementCountVisibility() {
+    setShowPhaseElementCount((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("design-thinking-show-phase-element-count", String(next));
+      } catch {}
+      return next;
+    });
+  }
 
   // Undo/redo stacks per phase
   const undoStack = useRef<Record<string, PhaseMap[]>>({});
@@ -422,7 +442,7 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
 
         {/* Main area: phase tabs + canvas */}
         <main className="flex flex-1 flex-col overflow-hidden">
-          {/* Phase tabs — numbered step strip */}
+          {/* Phase tabs — numbered step strip + optional element count + visibility toggle */}
           <div className="flex shrink-0 items-stretch border-b border-zinc-800 bg-zinc-900/60">
             {PHASE_INFO.map((phase, idx) => {
               const isActive = activePhase === phase.id;
@@ -450,8 +470,7 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
                     {idx + 1}
                   </span>
                   <span className="min-w-0 truncate">{phase.label}</span>
-                  {/* Element count — styled so it's clearly not a step number */}
-                  {elementCount > 0 && (
+                  {showPhaseElementCount && elementCount > 0 && (
                     <span
                       className="shrink-0 rounded bg-zinc-700/80 px-1.5 py-0.5 text-[10px] text-zinc-400"
                       title={`${elementCount} element${elementCount === 1 ? "" : "s"} on this phase`}
@@ -462,6 +481,22 @@ export function DesignThinkingWorkspace({ initialTask }: Props) {
                 </button>
               );
             })}
+            <div className="ml-auto flex items-center border-l border-zinc-800 pl-2">
+              <button
+                type="button"
+                onClick={togglePhaseElementCountVisibility}
+                title={showPhaseElementCount ? "Hide item counts on phase tabs" : "Show item counts on phase tabs"}
+                aria-label={showPhaseElementCount ? "Hide item counts" : "Show item counts"}
+                aria-pressed={showPhaseElementCount}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200 aria-pressed:bg-zinc-700 aria-pressed:text-zinc-200"
+              >
+                {/* Badge/count icon — toggles visibility of "X items" on phase tabs */}
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <circle cx="12" cy="12" r="8" />
+                  <path d="M9 12h6M12 9v6" />
+                </svg>
+              </button>
+            </div>
           </div>
 
           {/* Phase info panel — key resets expanded state on every tab switch */}
