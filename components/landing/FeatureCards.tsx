@@ -1,19 +1,19 @@
 export function FeatureCards() {
   const features = [
     {
-      title: "Focused assessments",
+      title: "Be Relentlessly Curious",
       description:
-        "5-question tests in system design, algorithms, and more. One concept at a time.",
+        "Cross boundaries. Challenge assumptions. Expand your mental map.",
     },
     {
-      title: "Learn from every answer",
+      title: "Engage Fully",
       description:
-        "Review correct answers with explanations and links to in-app content.",
+        "Commit to depth. Build mastery through immersion.",
     },
     {
-      title: "Profile that gets you hired",
+      title: "Think From First Principles",
       description:
-        "Showcase projects, certifications, and test scores. Employers discover you.",
+        "Strip ideas to their core. Build upward with precision.",
     },
   ];
 
@@ -21,7 +21,7 @@ export function FeatureCards() {
     <section className="px-4 py-16 sm:py-24">
       <div className="mx-auto max-w-5xl">
         <h2 className="text-center text-2xl font-semibold text-white sm:text-3xl">
-          Built for engineers
+          Be curious and connected
         </h2>
         <div className="mt-12 grid gap-6 sm:grid-cols-3">
           {features.map((f) => (
