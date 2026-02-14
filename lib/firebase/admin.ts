@@ -71,3 +71,11 @@ export function getAdminDb(): admin.firestore.Firestore | null {
   if (!adminApp) return null;
   return admin.firestore(adminApp);
 }
+
+/**
+ * Returns the Admin Auth instance for verifying ID tokens (e.g. in Stripe checkout).
+ */
+export function getAdminAuth(): admin.auth.Auth | null {
+  if (!adminApp) return null;
+  return admin.auth(adminApp);
+}

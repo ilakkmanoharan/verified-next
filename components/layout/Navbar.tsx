@@ -42,6 +42,12 @@ export function Navbar() {
               >
                 Profile
               </Link>
+              <Link
+                href="/settings"
+                className="text-sm text-zinc-300 hover:text-white"
+              >
+                Settings
+              </Link>
               <Button variant="ghost" size="sm" onClick={() => signOut()}>
                 Log out
               </Button>
