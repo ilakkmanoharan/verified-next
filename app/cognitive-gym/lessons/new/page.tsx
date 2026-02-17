@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
@@ -8,7 +8,7 @@ import { createFrameworkLesson } from "@/lib/firebase/firestore-framework-lesson
 import { getFramework } from "@/lib/cognitive-gym/data";
 import { createEmptyBlock, PROBLEM_DEFINITION_PHASE_KEY } from "@/types/framework-lesson";
 
-export default function NewLessonPage() {
+function NewLessonContent() {
   const { user, loading } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -77,5 +77,13 @@ export default function NewLessonPage() {
         <p className="text-zinc-400">Redirecting…</p>
       )}
     </div>
+  );
+}
+
+export default function NewLessonPage() {
+  return (
+    <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-black"><p className="text-zinc-400">Loading…</p></div>}>
+      <NewLessonContent />
+    </Suspense>
   );
 }
