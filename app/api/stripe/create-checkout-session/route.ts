@@ -81,9 +81,16 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ url: session.url });
   } catch (e) {
+    const err = e as { message?: string; type?: string; raw?: { message?: string } };
     console.error("Stripe checkout session error:", e);
+    const message =
+      err?.message ??
+      err?.raw?.message ??
+      (typeof e === "object" && e !== null && "message" in e
+        ? String((e as { message: unknown }).message)
+        : "Failed to create checkout session");
     return NextResponse.json(
-      { error: "Failed to create checkout session" },
+      { error: message },
       { status: 500 }
     );
   }

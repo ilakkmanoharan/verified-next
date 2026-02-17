@@ -46,6 +46,21 @@ export function ProfileTabContent() {
         </Link>
       </div>
 
+      {/* My lessons */}
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
+        <h2 className="text-lg font-semibold text-white">My lessons</h2>
+        <p className="mt-2 text-sm text-zinc-400">
+          Create and manage lessons using Cognitive Gym frameworks. Reorder or delete from the list.
+        </p>
+        <Link
+          href="/cognitive-gym/lessons"
+          className="mt-4 inline-flex items-center gap-2 rounded-lg border border-zinc-600 px-4 py-2 text-sm font-medium text-zinc-300 hover:bg-zinc-800"
+        >
+          View saved lessons
+          <span className="text-zinc-500">→</span>
+        </Link>
+      </div>
+
       {/* Problems solved */}
       <div>
         <div className="mb-3 flex items-baseline gap-2">

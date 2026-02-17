@@ -61,9 +61,12 @@ function SettingsContent() {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setMessage({ type: "error", text: data.error ?? "Something went wrong." });
+        setMessage({
+          type: "error",
+          text: data.error ?? `Something went wrong (${res.status}).`,
+        });
         return;
       }
       if (data.url) {
@@ -121,10 +124,11 @@ function SettingsContent() {
         ) : (
           <Button
             onClick={handleSubscribe}
-            disabled={checkoutLoading}
+            disabled
             className="mt-4"
+            title="Subscribe is temporarily disabled"
           >
-            {checkoutLoading ? "Redirecting…" : "Subscribe — $2/month"}
+            Subscribe — $2/month
           </Button>
         )}
       </section>

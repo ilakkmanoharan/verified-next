@@ -21,6 +21,14 @@ function escapeHtml(text: string): string {
     .replace(/'/g, "&#039;");
 }
 
+/** Allow only relative paths or https. Used for image src. */
+function safeImageSrc(href: string): string {
+  const t = href.trim();
+  if (t.startsWith("/") || t.startsWith("https://") || t.startsWith("http://"))
+    return escapeHtml(t);
+  return "";
+}
+
 function inlineMarkdown(text: string): string {
   let s = escapeHtml(text);
   // Bold + italic ***text***
@@ -31,6 +39,11 @@ function inlineMarkdown(text: string): string {
   s = s.replace(/\*([^*\n]+?)\*/g, "<em>$1</em>");
   // Inline code `code`
   s = s.replace(/`([^`\n]+)`/g, '<code class="rounded bg-zinc-800 px-1 py-0.5 font-mono text-sm text-blue-300">$1</code>');
+  // Inline image ![alt](url)
+  s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, href) => {
+    const src = safeImageSrc(href);
+    return src ? `<img src="${src}" alt="${escapeHtml(alt)}" class="inline-block max-h-24 rounded border border-zinc-700 align-middle" loading="lazy" />` : "";
+  });
   return s;
 }
 
@@ -86,6 +99,20 @@ function parseMarkdown(md: string): string {
     // Horizontal rule
     if (/^---+$/.test(line.trim())) {
       html.push('<hr class="my-4 border-zinc-700" />');
+      i++;
+      continue;
+    }
+
+    // Block image: ![alt](url) on its own line
+    const imgBlock = line.match(/^!\[([^\]]*)\]\(([^)]+)\)\s*$/);
+    if (imgBlock) {
+      const alt = escapeHtml(imgBlock[1]);
+      const src = safeImageSrc(imgBlock[2]);
+      if (src) {
+        html.push(
+          `<figure class="my-4"><img src="${src}" alt="${alt}" class="max-h-80 rounded-lg border border-zinc-700 object-contain" loading="lazy" /><figcaption class="mt-1 text-center text-xs text-zinc-500">${alt || ""}</figcaption></figure>`
+        );
+      }
       i++;
       continue;
     }

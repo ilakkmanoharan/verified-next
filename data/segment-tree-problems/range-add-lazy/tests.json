@@ -1,0 +1,55 @@
+{
+  "io_mode": "json-stdio",
+  "comparison": "exact",
+  "tests": [
+    {
+      "name": "example_1",
+      "input": {
+        "arr": [1, 2, 3, 4, 5],
+        "operations": [
+          ["add", 0, 2, 2],
+          ["sum", 0, 2],
+          ["sum", 1, 3]
+        ]
+      },
+      "expected_output": [12, 13]
+    },
+    {
+      "name": "example_2",
+      "input": {
+        "arr": [10, 20, 30],
+        "operations": [
+          ["sum", 0, 2],
+          ["add", 0, 1, 5],
+          ["sum", 0, 2]
+        ]
+      },
+      "expected_output": [60, 70]
+    },
+    {
+      "name": "single_element",
+      "input": {
+        "arr": [7],
+        "operations": [
+          ["sum", 0, 0],
+          ["add", 0, 0, 3],
+          ["sum", 0, 0]
+        ]
+      },
+      "expected_output": [7, 10]
+    },
+    {
+      "name": "multiple_adds_then_sum",
+      "input": {
+        "arr": [0, 0, 0],
+        "operations": [
+          ["add", 0, 0, 1],
+          ["add", 1, 1, 2],
+          ["add", 2, 2, 3],
+          ["sum", 0, 2]
+        ]
+      },
+      "expected_output": [6]
+    }
+  ]
+}

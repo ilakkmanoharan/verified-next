@@ -385,7 +385,12 @@ async function loadProblem(problemId: string): Promise<ProblemSetProblem | null>
   if (!db) return null;
   const snap = await db.collection("problemSetProblems").doc(problemId).get();
   if (!snap.exists) return null;
-  return snap.data() as ProblemSetProblem;
+  const data = snap.data() as ProblemSetProblem & { testsJson?: unknown };
+  // Firestore cannot store nested arrays; some problems store testsJson as JSON string
+  if (typeof data.testsJson === "string") {
+    data.testsJson = JSON.parse(data.testsJson) as ProblemSetProblem["testsJson"];
+  }
+  return data as ProblemSetProblem;
 }
 
 // ─── Submission persistence (Phase 15) ───────────────────────────────────────
