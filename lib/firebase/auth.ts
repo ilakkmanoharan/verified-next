@@ -3,7 +3,8 @@ import {
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
   GoogleAuthProvider,
-  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   updateProfile,
   type User,
   type UserCredential,
@@ -26,10 +27,13 @@ export async function signIn(email: string, password: string): Promise<UserCrede
   return signInWithEmailAndPassword(auth, email, password);
 }
 
-export async function signInWithGoogle(): Promise<UserCredential> {
+/** Redirects to Google sign-in. No popup—avoids auth/popup-blocked. Result is handled via getRedirectResult() when user returns. */
+export async function signInWithGoogle(): Promise<void> {
   const provider = new GoogleAuthProvider();
-  return signInWithPopup(auth, provider);
+  await signInWithRedirect(auth, provider);
 }
+
+export { getRedirectResult };
 
 export async function signOut(): Promise<void> {
   return firebaseSignOut(auth);

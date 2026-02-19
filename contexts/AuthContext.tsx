@@ -16,6 +16,7 @@ import {
   signIn as firebaseSignIn,
   signOut as firebaseSignOut,
   signInWithGoogle as firebaseSignInWithGoogle,
+  getRedirectResult,
   type User,
 } from "@/lib/firebase/auth";
 import {
@@ -66,21 +67,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      setUser(firebaseUser);
-      setFirestoreError(null);
-      if (firebaseUser) {
-        await ensureUserAndProfile(
-          firebaseUser.uid,
-          firebaseUser.email ?? "",
-          firebaseUser.displayName ?? null,
-          firebaseUser.photoURL ?? null
-        );
-      }
-      setLoading(false);
-    });
-    return () => unsubscribe();
-  }, [ensureUserAndProfile]);
+    let unsubscribe: (() => void) | null = null;
+
+    getRedirectResult(auth)
+      .then((credential) => {
+        if (credential?.user) {
+          return ensureUserAndProfile(
+            credential.user.uid,
+            credential.user.email ?? "",
+            credential.user.displayName ?? null,
+            credential.user.photoURL ?? null
+          ).then(() => router.replace("/"));
+        }
+      })
+      .catch((err) => {
+        setFirestoreError(err instanceof Error ? err : new Error(String(err)));
+      })
+      .finally(() => {
+        unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+          setUser(firebaseUser);
+          setFirestoreError(null);
+          if (firebaseUser) {
+            await ensureUserAndProfile(
+              firebaseUser.uid,
+              firebaseUser.email ?? "",
+              firebaseUser.displayName ?? null,
+              firebaseUser.photoURL ?? null
+            );
+          }
+          setLoading(false);
+        });
+      });
+
+    return () => {
+      unsubscribe?.();
+    };
+  }, [ensureUserAndProfile, router]);
 
   const signUp = useCallback(
     async (email: string, password: string, displayName?: string) => {
@@ -112,15 +134,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signInWithGoogle = useCallback(async () => {
-    const cred = await firebaseSignInWithGoogle();
-    await ensureUserAndProfile(
-      cred.user.uid,
-      cred.user.email ?? "",
-      cred.user.displayName ?? null,
-      cred.user.photoURL ?? null
-    );
-    router.push("/");
-  }, [router, ensureUserAndProfile]);
+    await firebaseSignInWithGoogle();
+    // Page redirects to Google; after sign-in, user returns and getRedirectResult() runs in useEffect
+  }, []);
 
   const signOut = useCallback(async () => {
     await firebaseSignOut();

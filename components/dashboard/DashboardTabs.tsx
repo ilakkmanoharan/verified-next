@@ -18,17 +18,17 @@ const TABS: { id: DashboardTab; label: string }[] = [
 
 export function DashboardTabs({ active, onSelect }: DashboardTabsProps) {
   return (
-    <div className="border-b border-zinc-800">
+    <div className="border-b border-stone-200">
       <nav className="flex gap-1" aria-label="Dashboard tabs">
         {TABS.map(({ id, label }) => (
           <button
             key={id}
             type="button"
             onClick={() => onSelect(id)}
-            className={`border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
+            className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
               active === id
-                ? "border-blue-500 text-white"
-                : "border-transparent text-zinc-400 hover:border-zinc-600 hover:text-zinc-300"
+                ? "border-amber-500 text-stone-800"
+                : "border-transparent text-stone-500 hover:border-stone-300 hover:text-stone-700"
             }`}
           >
             {label}
