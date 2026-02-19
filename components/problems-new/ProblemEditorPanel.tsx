@@ -5,6 +5,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import type { ProblemSetProblem } from "@/types/problem-set";
 import type { EvaluateResponse, TestResult } from "@/types/evaluate";
 
+type SolveModel = "grok" | "chatgpt";
+
 interface ProblemEditorPanelProps {
   problem: ProblemSetProblem & { id: string };
 }
@@ -29,6 +31,12 @@ export function ProblemEditorPanel({ problem }: ProblemEditorPanelProps) {
   const [language] = useState<string>("python");
   const [code, setCode] = useState("def solve(data):\n    pass\n");
 
+  // AI Solve: selected model and last model used (for Submit attribution)
+  const [solveModel, setSolveModel] = useState<SolveModel>("grok");
+  const [lastSolvedByModel, setLastSolvedByModel] = useState<SolveModel | null>(null);
+  const [solving, setSolving] = useState(false);
+  const [solveError, setSolveError] = useState<string | null>(null);
+
   // Run state
   const [running, setRunning] = useState(false);
   const [runResult, setRunResult] = useState<EvaluateResponse | null>(null);
@@ -46,8 +54,15 @@ export function ProblemEditorPanel({ problem }: ProblemEditorPanelProps) {
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
   const callEvaluate = async (submit: boolean): Promise<EvaluateResponse> => {
-    const body = submit
-      ? { code, language, problemId: problem.id, submit: true, userId: user!.uid }
+    const body: Record<string, unknown> = submit
+      ? {
+          code,
+          language,
+          problemId: problem.id,
+          submit: true,
+          userId: user!.uid,
+          solvedByModel: lastSolvedByModel ?? null,
+        }
       : { code, language, problemId: problem.id, submit: false };
 
     const res = await fetch("/api/evaluate", {
@@ -95,6 +110,33 @@ export function ProblemEditorPanel({ problem }: ProblemEditorPanelProps) {
     }
   };
 
+  const handleSolve = async () => {
+    setSolveError(null);
+    setSolving(true);
+    try {
+      const res = await fetch("/api/solve-with-ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ problemId: problem.id, model: solveModel }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error((data as { error?: string }).error ?? "Solve request failed");
+      }
+      const { code: newCode } = data as { code: string };
+      if (newCode && typeof newCode === "string") {
+        setCode(newCode);
+        setLastSolvedByModel(solveModel);
+      } else {
+        throw new Error("Invalid response from solver");
+      }
+    } catch (err) {
+      setSolveError(err instanceof Error ? err.message : "Solve failed");
+    } finally {
+      setSolving(false);
+    }
+  };
+
   const toggleRow = (i: number) => {
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -103,19 +145,46 @@ export function ProblemEditorPanel({ problem }: ProblemEditorPanelProps) {
     });
   };
 
-  const busy = running || submitting;
+  const busy = running || submitting || solving;
   const activeResult = lastAction === "submit" ? submitResult : runResult;
   const activeError = lastAction === "submit" ? submitError : runError;
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-zinc-950">
       {/* Toolbar */}
-      <div className="flex shrink-0 items-center justify-between border-b border-zinc-800 px-4 py-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-4 py-2">
         <span className="text-sm font-medium text-zinc-300">Code</span>
-        <span className="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-sm text-zinc-300">
-          Python
-        </span>
+        <div className="flex items-center gap-2">
+          <label className="text-xs text-zinc-500">Solve with</label>
+          <select
+            value={solveModel}
+            onChange={(e) => setSolveModel(e.target.value as SolveModel)}
+            disabled={solving}
+            className="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-sm text-zinc-200 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
+          >
+            <option value="grok">Grok</option>
+            <option value="chatgpt">ChatGPT</option>
+          </select>
+          <button
+            type="button"
+            onClick={handleSolve}
+            disabled={solving}
+            className="rounded bg-amber-600 px-3 py-1 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+          >
+            {solving ? "Solving..." : "Solve"}
+          </button>
+          <span className="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-sm text-zinc-300">
+            Python
+          </span>
+        </div>
       </div>
+      {solveError && (
+        <div className="shrink-0 border-b border-zinc-800 bg-red-900/20 px-4 py-2">
+          <p className="text-sm text-red-400" role="alert">
+            {solveError}
+          </p>
+        </div>
+      )}
 
       {/* Editor */}
       <div className="min-h-[240px] flex-1 overflow-hidden">

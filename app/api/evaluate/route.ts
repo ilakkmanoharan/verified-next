@@ -366,6 +366,13 @@ function validateBody(
     return { ok: false, error: 'Missing required field "problemId" (string).' };
   }
 
+  const solvedByModel =
+    b.solvedByModel === "chatgpt" || b.solvedByModel === "grok"
+      ? b.solvedByModel
+      : b.solvedByModel === null
+        ? null
+        : undefined;
+
   return {
     ok: true,
     data: {
@@ -374,6 +381,7 @@ function validateBody(
       problemId: b.problemId as string,
       submit: typeof b.submit === "boolean" ? b.submit : false,
       userId: typeof b.userId === "string" ? b.userId : undefined,
+      solvedByModel,
     },
   };
 }
@@ -405,6 +413,7 @@ interface SubmitInput {
   testResults: TestResult[];
   testsPassed: number;
   testsTotal: number;
+  solvedByModel?: "chatgpt" | "grok" | null;
 }
 
 /**
@@ -417,12 +426,12 @@ async function persistSubmission(
 ): Promise<string> {
   const {
     userId, problemId, problem, code, language,
-    allPassed, testResults, testsPassed, testsTotal,
+    allPassed, testResults, testsPassed, testsTotal, solvedByModel,
   } = input;
 
   const status: "accepted" | "wrong_answer" = allPassed ? "accepted" : "wrong_answer";
 
-  const docRef = await db.collection("problemSetSubmissions").add({
+  const docData: Record<string, unknown> = {
     userId,
     problemId,
     problemSetId: problem.problemSetId,
@@ -434,7 +443,12 @@ async function persistSubmission(
     testsPassed,
     testsTotal,
     submittedAt: admin.firestore.FieldValue.serverTimestamp(),
-  });
+  };
+  if (solvedByModel !== undefined && solvedByModel !== null) {
+    docData.solvedByModel = solvedByModel;
+  }
+
+  const docRef = await db.collection("problemSetSubmissions").add(docData);
 
   return docRef.id;
 }
@@ -454,7 +468,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!validation.ok) {
     return NextResponse.json({ error: validation.error }, { status: 400 });
   }
-  const { code, language, problemId, submit, userId } = validation.data;
+  const { code, language, problemId, submit, userId, solvedByModel } = validation.data;
 
   if (submit && !userId) {
     return NextResponse.json(
@@ -547,6 +561,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         testResults,
         testsPassed,
         testsTotal,
+        solvedByModel,
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Firestore error";

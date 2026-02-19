@@ -56,4 +56,6 @@ export interface EvaluateRequest {
   submit?: boolean;
   /** Required when submit is true */
   userId?: string;
+  /** When submit is true: save submission under this model's name (e.g. from AI Solve). */
+  solvedByModel?: "chatgpt" | "grok" | null;
 }

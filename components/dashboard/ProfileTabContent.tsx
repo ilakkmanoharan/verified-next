@@ -107,13 +107,20 @@ export function ProfileTabContent() {
                     </p>
                   )}
                 </div>
-                <span
-                  className={`ml-4 shrink-0 rounded px-2 py-0.5 text-xs font-medium capitalize ${
-                    DIFFICULTY_BADGE[p.difficulty] ?? "text-zinc-400 bg-zinc-400/10"
-                  }`}
-                >
-                  {p.difficulty}
-                </span>
+                <div className="ml-4 flex shrink-0 items-center gap-1.5">
+                  {p.solvedByModel && (
+                    <span className="rounded bg-amber-500/20 px-2 py-0.5 text-xs font-medium text-amber-300">
+                      {p.solvedByModel === "grok" ? "Grok" : "ChatGPT"}
+                    </span>
+                  )}
+                  <span
+                    className={`rounded px-2 py-0.5 text-xs font-medium capitalize ${
+                      DIFFICULTY_BADGE[p.difficulty] ?? "text-zinc-400 bg-zinc-400/10"
+                    }`}
+                  >
+                    {p.difficulty}
+                  </span>
+                </div>
               </div>
             ))}
           </div>

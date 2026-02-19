@@ -26,7 +26,7 @@ export default function ProblemNewDetailPage() {
     let cancelled = false;
     getProblemSetProblemDoc(problemId)
       .then((p) => {
-        if (!cancelled) setProblem(p);
+        if (!cancelled && p) setProblem({ ...p, id: problemId });
       })
       .catch((err) => {
         if (!cancelled) setError((err as Error).message ?? "Failed to load problem");

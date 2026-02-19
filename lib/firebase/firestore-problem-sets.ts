@@ -106,6 +106,8 @@ export interface ProblemSetSubmission {
   testResults?: TestResult[];
   testsPassed?: number;
   testsTotal?: number;
+  /** When set, submission was generated/solved by this model (profile shows under model name). */
+  solvedByModel?: "chatgpt" | "grok" | null;
   submittedAt: Timestamp;
 }
 
@@ -133,6 +135,8 @@ export interface SolvedProblem {
   category: string[];
   /** Route to the problem detail page */
   href: string;
+  /** When set, accepted submission was generated/solved by this model */
+  solvedByModel?: "chatgpt" | "grok" | null;
 }
 
 /**
@@ -177,6 +181,7 @@ export async function getSolvedProblems(userId: string): Promise<SolvedProblem[]
       difficulty: problem.difficulty,
       category: problem.category,
       href: `/problems-new/${sub.problemSetId}/${sub.taskId}`,
+      ...(sub.solvedByModel != null && { solvedByModel: sub.solvedByModel }),
     });
   }
 
