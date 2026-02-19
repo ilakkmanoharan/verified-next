@@ -28,3 +28,24 @@ body {
   from { background-position: 200% 0; }
   to   { background-position: -200% 0; }
 }
+
+/* Writing: notebook paper styles */
+.ruled-paper {
+  background-image: repeating-linear-gradient(
+    transparent,
+    transparent 31px,
+    #e5e7eb 31px,
+    #e5e7eb 32px
+  );
+  background-size: 100% 32px;
+}
+.graph-paper {
+  background-image: linear-gradient(#e5e7eb 1px, transparent 1px),
+    linear-gradient(90deg, #e5e7eb 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.math-paper {
+  background-image: linear-gradient(#d1d5db 1px, transparent 1px),
+    linear-gradient(90deg, #d1d5db 1px, transparent 1px);
+  background-size: 24px 24px;
+}
