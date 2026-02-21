@@ -18,6 +18,9 @@
 /private
 !/private/scripts
 
+# local test runner temp file
+.run-problem-tests-tmp.py
+
 # misc
 .DS_Store
 *.pem

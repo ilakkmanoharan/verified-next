@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const PISTON_URL = "https://emkc.org/api/v2/piston/execute";
+const PISTON_URL =
+  process.env.PISTON_EXECUTE_URL ?? "https://emkc.org/api/v2/piston/execute";
 
 const LANGUAGE_MAP: Record<string, { language: string; filename: string }> = {
   python: { language: "python", filename: "main.py" },

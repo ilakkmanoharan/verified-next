@@ -13,6 +13,9 @@
  */
 
 import * as admin from "firebase-admin";
+import { spawnSync } from "child_process";
+import * as fs from "fs";
+import * as path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
 import type {
@@ -26,7 +29,9 @@ import type { ProblemSetProblem } from "@/types/problem-set";
 
 // ─── Piston constants ─────────────────────────────────────────────────────────
 
-const PISTON_URL = "https://emkc.org/api/v2/piston/execute";
+/** Public Piston is whitelist-only as of 2/15/2026. Set PISTON_EXECUTE_URL to a self-hosted instance to run tests. */
+const PISTON_URL =
+  process.env.PISTON_EXECUTE_URL ?? "https://emkc.org/api/v2/piston/execute";
 const DEFAULT_TIMEOUT_MS = 5000;
 
 const LANGUAGE_MAP: Record<string, { language: string; filename: string }> = {
@@ -123,6 +128,49 @@ async function runWithPiston(
     (run.message?.toLowerCase().includes("timeout") ?? false);
 
   return { stdout, stderr, exitCode, signal, timedOut, executionTimeMs };
+}
+
+// ─── Local Python runner (same approach as scripts/run-problem-tests.ts) ───────
+/** When ALLOW_LOCAL_CODE_RUNNER=true and language is python, use local python3 instead of Piston. For development only. */
+function runWithLocalPython(
+  code: string,
+  stdin: string,
+  timeoutMs: number
+): PistonRunResult {
+  const tmpDir = process.env.TMPDIR || "/tmp";
+  const tmpFile = path.join(
+    tmpDir,
+    `eval-${Date.now()}-${Math.random().toString(36).slice(2)}.py`
+  );
+  fs.writeFileSync(tmpFile, code, "utf8");
+  const start = Date.now();
+  try {
+    const result = spawnSync("python3", [tmpFile], {
+      input: stdin,
+      encoding: "utf8",
+      timeout: timeoutMs,
+      maxBuffer: 10 * 1024 * 1024,
+    });
+    const executionTimeMs = Date.now() - start;
+    const timedOut =
+      result.signal === "SIGTERM" ||
+      result.signal === "SIGKILL" ||
+      (result.status === null && result.signal != null);
+    return {
+      stdout: result.stdout ?? "",
+      stderr: result.stderr ?? "",
+      exitCode: result.status ?? -1,
+      signal: result.signal,
+      timedOut,
+      executionTimeMs,
+    };
+  } finally {
+    try {
+      fs.unlinkSync(tmpFile);
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 // ─── Comparison logic (Phase 14) ─────────────────────────────────────────────
@@ -248,16 +296,23 @@ async function runTest(
   const stdin = JSON.stringify(test.input);
 
   let pistonResult: PistonRunResult;
-  try {
-    pistonResult = await runWithPiston(code, language, stdin, timeoutMs);
-  } catch (e) {
-    return {
-      name: test.name,
-      status: "runtime_error",
-      expected: test.expected_output,
-      actual: null,
-      errorMessage: e instanceof Error ? e.message : "Piston request failed",
-    };
+  const useLocalRunner =
+    process.env.ALLOW_LOCAL_CODE_RUNNER === "true" && language === "python";
+
+  if (useLocalRunner) {
+    pistonResult = runWithLocalPython(code, stdin, timeoutMs);
+  } else {
+    try {
+      pistonResult = await runWithPiston(code, language, stdin, timeoutMs);
+    } catch (e) {
+      return {
+        name: test.name,
+        status: "runtime_error",
+        expected: test.expected_output,
+        actual: null,
+        errorMessage: e instanceof Error ? e.message : "Piston request failed",
+      };
+    }
   }
 
   const { stdout, stderr, exitCode, timedOut, executionTimeMs } = pistonResult;
