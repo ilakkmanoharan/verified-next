@@ -1,9 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import type { ProblemSetProblem } from "@/types/problem-set";
 import type { EvaluateResponse, TestResult } from "@/types/evaluate";
+
+const DEFAULT_CODE_TEMPLATE = "def solve(data):\n    pass\n";
+
+function getDefaultCode(problem: ProblemSetProblem): string {
+  const ref = problem.referenceSolution?.trim();
+  return ref || DEFAULT_CODE_TEMPLATE;
+}
 
 type SolveModel = "grok" | "chatgpt";
 
@@ -28,8 +35,13 @@ const STATUS_LABEL: Record<TestResult["status"], string> = {
 export function ProblemEditorPanel({ problem }: ProblemEditorPanelProps) {
   const { user } = useAuth();
 
+  const defaultCode = useMemo(() => getDefaultCode(problem), [problem.id, problem.referenceSolution]);
   const [language] = useState<string>("python");
-  const [code, setCode] = useState("def solve(data):\n    pass\n");
+  const [code, setCode] = useState(defaultCode);
+
+  useEffect(() => {
+    setCode(getDefaultCode(problem));
+  }, [problem.id]);
 
   // AI Solve: selected model and last model used (for Submit attribution)
   const [solveModel, setSolveModel] = useState<SolveModel>("grok");
@@ -149,11 +161,45 @@ export function ProblemEditorPanel({ problem }: ProblemEditorPanelProps) {
   const activeResult = lastAction === "submit" ? submitResult : runResult;
   const activeError = lastAction === "submit" ? submitError : runError;
 
+  const handleResetToDefault = () => setCode(defaultCode);
+
   return (
     <div className="flex h-full flex-col overflow-hidden bg-zinc-950">
       {/* Toolbar */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-4 py-2">
-        <span className="text-sm font-medium text-zinc-300">Code</span>
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-medium text-zinc-300">Code</span>
+          {/* Reset to default code — LeetCode-style with hover tooltip */}
+          <div className="relative group">
+            <button
+              type="button"
+              onClick={handleResetToDefault}
+              disabled={busy}
+              className="rounded border border-zinc-600 bg-zinc-800/80 p-1.5 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200 disabled:opacity-50"
+              aria-label="Reset to default code definition"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                className="h-4 w-4"
+                aria-hidden
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M15.312 4.437A7.5 7.5 0 0 0 2.5 10a7.5 7.5 0 0 0 12.812 5.563 .75.75 0 0 1 1.06 1.06 9 9 0 0 1-15.36 6.687A9 9 0 0 1 19 10a9 9 0 0 1-3.688 7.313.75.75 0 0 1-1.06-1.06 7.5 7.5 0 0 0 3.06-6.187A7.5 7.5 0 0 0 4 10a7.5 7.5 0 0 0 11.312 5.563.75.75 0 1 1 1.06 1.06 9 9 0 0 1-15.36-6.687 9 9 0 0 1 15.36-6.687z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </button>
+            <div
+              className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-900 shadow-md opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+              role="tooltip"
+            >
+              Reset to default code definition
+            </div>
+          </div>
+        </div>
         <div className="flex items-center gap-2">
           <label className="text-xs text-zinc-500">Solve with</label>
           <select
