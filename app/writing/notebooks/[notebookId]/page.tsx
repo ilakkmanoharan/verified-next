@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -21,29 +21,63 @@ export default function NotebookDetailPage() {
   const [pages, setPages] = useState<NotebookPage[]>([]);
   const [loading, setLoading] = useState(true);
   const [addingPage, setAddingPage] = useState(false);
+  const [addPageError, setAddPageError] = useState<string | null>(null);
+  const [pagesError, setPagesError] = useState<string | null>(null);
+  const [loadingPages, setLoadingPages] = useState(false);
+
+  const loadPages = useCallback(() => {
+    if (!notebookId) return;
+    setPagesError(null);
+    setLoadingPages(true);
+    getPagesByNotebook(notebookId)
+      .then((pgs) => setPages(pgs))
+      .catch(() => setPagesError("Pages list could not load. You can still add a page."))
+      .finally(() => setLoadingPages(false));
+  }, [notebookId]);
 
   useEffect(() => {
-    if (!user || !notebookId) {
+    if (!user) {
       setLoading(false);
       return;
     }
+    if (!notebookId) {
+      return;
+    }
     let cancelled = false;
-    Promise.all([getNotebook(notebookId), getPagesByNotebook(notebookId)])
-      .then(([nb, pgs]) => {
+    setPagesError(null);
+    getNotebook(notebookId)
+      .then((nb) => {
         if (cancelled) return;
         if (!nb || nb.userId !== user.uid) {
           setNotebook(null);
           setPages([]);
+          setLoading(false);
           return;
         }
         setNotebook(nb);
-        setPages(pgs);
+        setLoadingPages(true);
+        getPagesByNotebook(notebookId)
+          .then((pgs) => {
+            if (!cancelled) setPages(pgs);
+          })
+          .catch(() => {
+            if (!cancelled) {
+              setPages([]);
+              setPagesError("Pages list could not load. You can still add a page.");
+            }
+          })
+          .finally(() => {
+            if (!cancelled) {
+              setLoadingPages(false);
+              setLoading(false);
+            }
+          });
       })
       .catch(() => {
-        if (!cancelled) setNotebook(null);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setNotebook(null);
+          setLoading(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -52,6 +86,7 @@ export default function NotebookDetailPage() {
 
   const handleAddPage = async () => {
     if (!user || !notebookId) return;
+    setAddPageError(null);
     setAddingPage(true);
     try {
       const nextNum = pages.length + 1;
@@ -63,8 +98,8 @@ export default function NotebookDetailPage() {
         isPublic: false,
       });
       router.push(`/writing/notebooks/${notebookId}/pages/${pageId}`);
-    } catch {
-      // ignore
+    } catch (err) {
+      setAddPageError(err instanceof Error ? err.message : "Could not add page");
     } finally {
       setAddingPage(false);
     }
@@ -82,6 +117,14 @@ export default function NotebookDetailPage() {
   }
 
   if (loading) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-amber-500 border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (!notebookId) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-amber-500 border-t-transparent" />
@@ -123,6 +166,27 @@ export default function NotebookDetailPage() {
           {addingPage ? "Adding…" : "Add page"}
         </button>
       </div>
+
+      {addPageError && (
+        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800" role="alert">
+          {addPageError}
+        </p>
+      )}
+      {pagesError && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2">
+          <p className="text-sm text-amber-800">
+            {pagesError}
+          </p>
+          <button
+            type="button"
+            onClick={loadPages}
+            disabled={loadingPages}
+            className="shrink-0 rounded border border-amber-300 bg-white px-3 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+          >
+            {loadingPages ? "Loading…" : "Retry"}
+          </button>
+        </div>
+      )}
 
       {pages.length === 0 ? (
         <div className="rounded-lg border border-dashed border-stone-300 bg-white p-8 text-center">

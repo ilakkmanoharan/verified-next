@@ -23,7 +23,7 @@ export default function NewNotebookPage() {
         userId: user.uid,
         title: title.trim(),
       });
-      router.replace(`/writing/notebooks/${id}`);
+      router.push(`/writing/notebooks/${id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create notebook");
     } finally {

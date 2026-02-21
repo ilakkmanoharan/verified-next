@@ -19,8 +19,9 @@ export default async function ConceptDetailPage({ params }: Props) {
 
   const { tree, node } = result;
   const hasContent = Boolean(node.content?.trim());
+  const problemRefs = node.problemRefs ?? [];
   const problemSlugs = node.problemSlugs ?? [];
-  const hasProblems = problemSlugs.length > 0;
+  const hasProblems = problemRefs.length > 0 || problemSlugs.length > 0;
 
   return (
     <div className="min-h-screen bg-black">
@@ -46,24 +47,36 @@ export default async function ConceptDetailPage({ params }: Props) {
           <h2 className="text-lg font-semibold text-amber-100">Problems</h2>
           {hasProblems ? (
             <ul className="mt-3 space-y-2">
-              {problemSlugs.map((slug) => {
-                const href = tree.problemSetId
-                  ? `/problems-new/${tree.problemSetId}/${slug}`
-                  : `/problems/${slug}`;
-                const label = slug === "range-add-lazy"
-                  ? "Range Add and Range Sum (Lazy Segment Tree)"
-                  : slug.replace(/-/g, " ");
-                return (
-                  <li key={slug}>
-                    <Link
-                      href={href}
-                      className="text-amber-200/90 hover:text-amber-100 hover:underline"
-                    >
-                      {label}
-                    </Link>
-                  </li>
-                );
-              })}
+              {problemRefs.length > 0
+                ? problemRefs.map((ref) => (
+                    <li key={`${ref.problemSetId}/${ref.taskId}`}>
+                      <Link
+                        href={`/problems-new/${ref.problemSetId}/${ref.taskId}`}
+                        className="text-amber-200/90 hover:text-amber-100 hover:underline"
+                      >
+                        {ref.title}
+                      </Link>
+                    </li>
+                  ))
+                : problemSlugs.map((slug) => {
+                    const href = tree.problemSetId
+                      ? `/problems-new/${tree.problemSetId}/${slug}`
+                      : `/problems/${slug}`;
+                    const label =
+                      slug === "range-add-lazy"
+                        ? "Range Add and Range Sum (Lazy Segment Tree)"
+                        : slug.replace(/-/g, " ");
+                    return (
+                      <li key={slug}>
+                        <Link
+                          href={href}
+                          className="text-amber-200/90 hover:text-amber-100 hover:underline"
+                        >
+                          {label}
+                        </Link>
+                      </li>
+                    );
+                  })}
             </ul>
           ) : (
             <p className="mt-3 text-sm text-zinc-500">

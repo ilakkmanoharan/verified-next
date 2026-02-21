@@ -31,6 +31,8 @@ export default function NotebookPageEditorPage() {
   const [content, setContent] = useState("");
   const [paperType, setPaperType] = useState<PaperType>("ruled");
   const [isPublic, setIsPublic] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [copyFeedback, setCopyFeedback] = useState(false);
 
   const load = useCallback(async () => {
     if (!user || !pageId || !notebookId) return;
@@ -63,6 +65,35 @@ export default function NotebookPageEditorPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const publicPageUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/writing/p/${page?.id ?? ""}`
+      : "";
+
+  const handleCopyLink = async () => {
+    if (!publicPageUrl) return;
+    try {
+      await navigator.clipboard.writeText(publicPageUrl);
+      setCopyFeedback(true);
+      setTimeout(() => setCopyFeedback(false), 2000);
+      setShareOpen(false);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleShareX = () => {
+    const url = `https://twitter.com/intent/tweet?url=${encodeURIComponent(publicPageUrl)}&text=${encodeURIComponent(notebookTitle ? `Page from ${notebookTitle}` : "Notebook page")}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+    setShareOpen(false);
+  };
+
+  const handleShareLinkedIn = () => {
+    const url = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(publicPageUrl)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+    setShareOpen(false);
   };
 
   if (!user) {
@@ -145,6 +176,54 @@ export default function NotebookPageEditorPage() {
           >
             {saving ? "Saving…" : "Save"}
           </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShareOpen((o) => !o)}
+              className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-100"
+              aria-expanded={shareOpen}
+              aria-haspopup="true"
+            >
+              Share
+            </button>
+            {shareOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-10"
+                  aria-hidden="true"
+                  onClick={() => setShareOpen(false)}
+                />
+                <div className="absolute right-0 top-full z-20 mt-1 w-48 rounded-lg border border-stone-200 bg-white py-1 shadow-lg">
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-stone-700 hover:bg-stone-50"
+                  >
+                    {copyFeedback ? "Link copied" : "Copy link"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleShareX}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-stone-700 hover:bg-stone-50"
+                  >
+                    Share on X
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleShareLinkedIn}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-stone-700 hover:bg-stone-50"
+                  >
+                    Share on LinkedIn
+                  </button>
+                  {!isPublic && (
+                    <p className="border-t border-stone-100 px-3 py-2 text-xs text-amber-700">
+                      Make this page public (toggle above) and save so others can view the link.
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
 

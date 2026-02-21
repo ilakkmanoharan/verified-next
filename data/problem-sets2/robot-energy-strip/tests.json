@@ -1,0 +1,56 @@
+{
+  "io_mode": "json-stdio",
+  "comparison": "exact",
+  "tests": [
+    {
+      "name": "example_1",
+      "input": {
+        "energy": [1, 2, 3, 4, 5],
+        "operations": [
+          ["sum", 0, 2],
+          ["update", 1, 10],
+          ["sum", 0, 2]
+        ]
+      },
+      "expected_output": [6, 14]
+    },
+    {
+      "name": "example_2",
+      "input": {
+        "energy": [10, 20, 30],
+        "operations": [
+          ["sum", 0, 2],
+          ["update", 0, 5],
+          ["sum", 0, 0],
+          ["sum", 0, 2]
+        ]
+      },
+      "expected_output": [60, 5, 55]
+    },
+    {
+      "name": "single_element",
+      "input": {
+        "energy": [7],
+        "operations": [
+          ["sum", 0, 0],
+          ["update", 0, 3],
+          ["sum", 0, 0]
+        ]
+      },
+      "expected_output": [7, 3]
+    },
+    {
+      "name": "multiple_updates_then_sum",
+      "input": {
+        "energy": [0, 0, 0],
+        "operations": [
+          ["update", 0, 1],
+          ["update", 1, 2],
+          ["update", 2, 3],
+          ["sum", 0, 2]
+        ]
+      },
+      "expected_output": [6]
+    }
+  ]
+}

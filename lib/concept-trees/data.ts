@@ -14,6 +14,8 @@ export interface ConceptNode {
   content?: string;
   /** Optional: problem slugs or IDs to show "Problems based on this concept". Placeholder if empty. */
   problemSlugs?: string[];
+  /** Optional: problems from any problem set (taskId, problemSetId, title). When set, used instead of problemSlugs for the Problems list. */
+  problemRefs?: { taskId: string; problemSetId: string; title: string }[];
   children?: ConceptNode[];
 }
 
@@ -172,7 +174,9 @@ export const conceptTrees: Record<string, ConceptTreeMeta> = {
 - **Operations:** Build O(n), range query O(log n), point update O(log n).
 - **Query types:** Sum, min/max, GCD, XOR, or any associative function.
 - **Mental model:** A programmable interval calculator — turns O(n) per query into O(log n).`,
-                      problemSlugs: [],
+                      problemRefs: [
+                        { taskId: "robot-energy-strip", problemSetId: "problem-sets2", title: "Robot Energy Strip" },
+                      ],
                       children: [
                         {
                           id: "lazy-propagation",
