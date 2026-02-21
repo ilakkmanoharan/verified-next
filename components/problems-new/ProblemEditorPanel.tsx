@@ -5,11 +5,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import type { ProblemSetProblem } from "@/types/problem-set";
 import type { EvaluateResponse, TestResult } from "@/types/evaluate";
 
-const DEFAULT_CODE_TEMPLATE = "def solve(data):\n    pass\n";
+/** Minimal starter so the user can write from a clean slate. Reset and initial load use this only. */
+const DEFAULT_CODE_TEMPLATE = "def solve(input):\n    pass\n";
 
-function getDefaultCode(problem: ProblemSetProblem): string {
-  const ref = problem.referenceSolution?.trim();
-  return ref || DEFAULT_CODE_TEMPLATE;
+function getDefaultCode(_problem: ProblemSetProblem): string {
+  return DEFAULT_CODE_TEMPLATE;
 }
 
 type SolveModel = "grok" | "chatgpt";
@@ -35,7 +35,7 @@ const STATUS_LABEL: Record<TestResult["status"], string> = {
 export function ProblemEditorPanel({ problem }: ProblemEditorPanelProps) {
   const { user } = useAuth();
 
-  const defaultCode = useMemo(() => getDefaultCode(problem), [problem.id, problem.referenceSolution]);
+  const defaultCode = useMemo(() => getDefaultCode(problem), [problem.id]);
   const [language] = useState<string>("python");
   const [code, setCode] = useState(defaultCode);
 
@@ -161,7 +161,15 @@ export function ProblemEditorPanel({ problem }: ProblemEditorPanelProps) {
   const activeResult = lastAction === "submit" ? submitResult : runResult;
   const activeError = lastAction === "submit" ? submitError : runError;
 
-  const handleResetToDefault = () => setCode(defaultCode);
+  const handleResetToDefault = () => {
+    setCode(defaultCode);
+    setRunResult(null);
+    setRunError(null);
+    setSubmitResult(null);
+    setSubmitError(null);
+    setLastAction(null);
+    setExpanded(new Set());
+  };
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-zinc-950">
@@ -175,14 +183,14 @@ export function ProblemEditorPanel({ problem }: ProblemEditorPanelProps) {
               type="button"
               onClick={handleResetToDefault}
               disabled={busy}
-              className="rounded border border-zinc-600 bg-zinc-800/80 p-1.5 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded border border-zinc-600 bg-zinc-800/80 px-2 py-1.5 text-xs font-medium text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200 disabled:opacity-50"
               aria-label="Reset to default code definition"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 20 20"
                 fill="currentColor"
-                className="h-4 w-4"
+                className="h-4 w-4 shrink-0"
                 aria-hidden
               >
                 <path
@@ -191,6 +199,7 @@ export function ProblemEditorPanel({ problem }: ProblemEditorPanelProps) {
                   clipRule="evenodd"
                 />
               </svg>
+              <span>Reset</span>
             </button>
             <div
               className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-sm font-medium text-zinc-900 shadow-md opacity-0 transition-opacity duration-150 group-hover:opacity-100"
